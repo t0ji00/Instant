@@ -62,14 +62,14 @@ final class VistaSeleccion: NSView {
 
     private let fondo = CALayer(), sombra = CAShapeLayer(), borde = CAShapeLayer(), tercios = CAShapeLayer(), tiradores = CAShapeLayer(), guias = CAShapeLayer()
     private let medida = Etiqueta(), medidaV = Etiqueta(), lupa = Lupa()
-    let barra: NSHostingView<BarraModos>
-    let acciones: NSHostingView<AccionesZona>
+    let barra: Alojada<BarraModos>
+    let acciones: Alojada<AccionesZona>
     private var observador: Any?
 
     init(_ p: PantallaInfo, _ i: CGImage, ventanas v: [VentanaInfo], estado e: EstadoSeleccion) {
         info = p; imagen = i; estado = e
         ventanas = v.map { VentanaInfo(id: $0.id, titulo: $0.titulo, app: $0.app, marco: $0.marco.offsetBy(dx: -p.marco.minX, dy: -p.marco.minY)) }
-        barra = NSHostingView(rootView: BarraModos(e: e)); acciones = NSHostingView(rootView: AccionesZona(modo: .area))
+        barra = Alojada(rootView: BarraModos(e: e)); acciones = Alojada(rootView: AccionesZona(modo: .area))
         super.init(frame: CGRect(origin: .zero, size: p.marco.size))
         wantsLayer = true
         layerContentsRedrawPolicy = .never

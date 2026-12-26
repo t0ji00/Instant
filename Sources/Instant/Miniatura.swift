@@ -13,7 +13,7 @@ final class Miniaturas {
     func anadir(_ c: Captura) {
         if lista.count >= 4, let v = lista.first(where: { $0.0.ficha != nil || $0.0.video != nil }) { quitar(v.0) }
         let p = PanelFlotante(CGRect(origin: .zero, size: Self.tamano), nivel: .statusBar)
-        p.contentView = NSHostingView(rootView: VistaMiniatura(c: c, acciones: acciones(c), encima: { [weak self] e in e ? self?.cierres[c.id]?.cancel() : self?.programar(c) }))
+        p.contentView = Alojada(rootView: VistaMiniatura(c: c, acciones: acciones(c), encima: { [weak self] e in e ? self?.cierres[c.id]?.cancel() : self?.programar(c) }))
         lista.append((c, p)); colocar(); p.mostrar(); programar(c)
     }
     func acciones(_ c: Captura) -> AccionesMiniatura {

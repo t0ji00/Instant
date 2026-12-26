@@ -31,7 +31,7 @@ struct BuscarHistorial: View {
         HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.suave)
                     TextField("Buscar por el texto de la captura", text: $m.busca).textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.tinta).focused($foco)
-                    if !m.busca.isEmpty { Button { m.busca = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.suave) }.buttonStyle(.plain).accessibilityLabel("Borrar búsqueda") }
+                    if !m.busca.isEmpty { Button { m.busca = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.suave) }.buttonStyle(Plano()).accessibilityLabel("Borrar búsqueda") }
                 }.padding(.horizontal, 12).frame(width: 290, height: 32).background(Capsule().fill(Color.relleno)).overlay(Capsule().strokeBorder(Color(nsColor: Tema.linea)))
     }
 }
@@ -98,10 +98,10 @@ private struct Tarjeta: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(alignment: .bottomLeading) { if let d = f.duracion { Duracion(s: d) } }
             .overlay(alignment: .bottomTrailing) {
-                if encima { HStack(spacing: 4) { boton("doc.on.doc", "Copiar", copiar); boton(f.esVideo ? "scissors" : "pencil", f.esVideo ? "Recortar" : "Editar", editar)  }.padding(7).transition(.opacity) }
+                if encima || Vigia.activo { HStack(spacing: 4) { boton("doc.on.doc", "Copiar", copiar); boton(f.esVideo ? "scissors" : "pencil", f.esVideo ? "Recortar" : "Editar", editar)  }.padding(7).transition(.opacity) }
             }
             // Lejos de las demás: así no se pulsa sin querer.
-            .overlay(alignment: .topTrailing) { if encima { BotonPapelera { borrarConAviso(f) }.padding(7).transition(.opacity) } }
+            .overlay(alignment: .topTrailing) { if encima || Vigia.activo { BotonPapelera { borrarConAviso(f) }.padding(7).transition(.opacity) } }
             HStack(spacing: 6) {
                 Image(systemName: modo.simbolo).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.acento)
                 Text(Self.fecha.string(from: f.fecha)).letra(12).foregroundStyle(Color.tinta)

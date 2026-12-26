@@ -28,7 +28,7 @@ enum Aviso {
         ultimo = s; ultimaAccion = accion?.1
         guard !Entorno.captura else { return }
         panel?.orderOut(nil); cierre?.cancel()
-        let v = NSHostingView(rootView: VistaAviso(texto: s, simbolo: simbolo, muestra: muestra, accion: accion.map { a in (a.0, { quitar(); a.1() }) }))
+        let v = Alojada(rootView: VistaAviso(texto: s, simbolo: simbolo, muestra: muestra, accion: accion.map { a in (a.0, { quitar(); a.1() }) }))
         let t = v.fittingSize, z = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         let p = PanelFlotante(NSRect(x: z.midX - t.width / 2, y: z.minY + 60, width: t.width, height: t.height), nivel: .statusBar)
         p.contentView = v; p.ignoresMouseEvents = accion == nil; panel = p; p.mostrar()
@@ -69,7 +69,7 @@ final class CuentaAtras {
         cancelar(); fin = f
         modelo.n = s; modelo.total = s; modelo.que = que
         let hasta = ProcessInfo.processInfo.systemUptime + Double(s)
-        let h = NSHostingView(rootView: VistaCuenta(m: modelo) { [weak self] in self?.cancelar() }), t = h.fittingSize, z = (pantalla ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        let h = Alojada(rootView: VistaCuenta(m: modelo) { [weak self] in self?.cancelar() }), t = h.fittingSize, z = (pantalla ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         let p = PanelFlotante(NSRect(x: z.midX - t.width / 2, y: z.minY + 50, width: t.width, height: t.height), nivel: .statusBar)
         p.contentView = h; panel = p; p.mostrar()
         // En las pruebas no se toca la tecla Esc de la persona.

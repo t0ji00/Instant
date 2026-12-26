@@ -127,9 +127,9 @@ final class SesionVideo {
         let alto = NSScreen.screens.first?.frame.maxY ?? 0, z = zonaGlobal, r = NSRect(x: z.minX, y: alto - z.maxY, width: z.width, height: z.height), v = s.visibleFrame
         if case .zona = objetivo {
             let a = PanelFlotante(r.insetBy(dx: -4, dy: -4), nivel: .statusBar); a.ignoresMouseEvents = true
-            a.contentView = NSHostingView(rootView: RoundedRectangle(cornerRadius: 5).strokeBorder(Color.grabando, lineWidth: 3)); a.mostrar(); marco = a
+            a.contentView = Alojada(rootView: RoundedRectangle(cornerRadius: 5).strokeBorder(Color.grabando, lineWidth: 3)); a.mostrar(); marco = a
         }
-        let h = NSHostingView(rootView: MandoVideo(m: m, op: op, pausa: { [weak self] in self?.alternarPausa() }, terminar: { [weak self] in self?.terminar() }, descartar: { [weak self] in self?.descartar() })), t = CGSize(width: 370, height: 66)
+        let h = Alojada(rootView: MandoVideo(m: m, op: op, pausa: { [weak self] in self?.alternarPausa() }, terminar: { [weak self] in self?.terminar() }, descartar: { [weak self] in self?.descartar() })), t = CGSize(width: 370, height: 66)
         var y = r.minY - t.height - 4; if y < v.minY { y = max(r.minY, v.minY) + 12 }
         let b = PanelFlotante(NSRect(x: min(max(r.midX - t.width / 2, v.minX + 8), v.maxX - t.width - 8), y: y, width: t.width, height: t.height), nivel: .statusBar)
         b.contentView = h; b.isMovableByWindowBackground = true; b.mostrar(); mando = b

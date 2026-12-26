@@ -124,7 +124,7 @@ struct Icono: View {
 /// Se encoge un poco al pulsar y vuelve con un resorte.
 struct Hundir: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.scaleEffect(c.isPressed && !Movimiento.reducido ? 0.92 : 1).opacity(c.isPressed ? 0.8 : 1).animation(Movimiento.resorte, value: c.isPressed)
+        c.label.scaleEffect(c.isPressed && !Movimiento.reducido ? 0.92 : 1).opacity(c.isPressed ? 0.8 : 1).animation(Movimiento.resorte, value: c.isPressed).vigilado(c.isPressed)
     }
 }
 
@@ -157,7 +157,7 @@ struct Opciones<T: Hashable>: View {
                 Button { withAnimation(Movimiento.resorte) { valor = v } } label: {
                     Text(t).letra(12).foregroundStyle(v == valor ? Color.sobreAcento : .suave).padding(.horizontal, 12).frame(height: 25)
                         .background { if v == valor { Capsule().fill(Color.acento).matchedGeometryEffect(id: "p", in: n) } }.contentShape(Capsule())
-                }.buttonStyle(.plain).accessibilityAddTraits(v == valor ? .isSelected : [])
+                }.buttonStyle(Plano()).accessibilityAddTraits(v == valor ? .isSelected : [])
             }
         }.padding(2).background(Capsule().fill(Color.relleno))
     }
@@ -168,7 +168,7 @@ struct Interruptor: ToggleStyle {
         Button { withAnimation(Movimiento.resorte) { c.isOn.toggle() } } label: {
             Capsule().fill(c.isOn ? Color.acento : Color(nsColor: .par(NSColor(hex: 0xC9CAD3), NSColor(hex: 0x4A4B57)))).frame(width: 38, height: 22)
                 .overlay(alignment: c.isOn ? .trailing : .leading) { Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.2), radius: 1, y: 0.5) }
-        }.buttonStyle(.plain).accessibilityRepresentation { Toggle(isOn: c.$isOn) { c.label } }
+        }.buttonStyle(Plano()).accessibilityRepresentation { Toggle(isOn: c.$isOn) { c.label } }
     }
 }
 

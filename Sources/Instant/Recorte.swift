@@ -175,7 +175,7 @@ final class VentanaVideo: NSObject, NSWindowDelegate {
     }
     private init(_ m: ModeloRecorte) {
         self.m = m; ventana = ventanaDeCristal("Grabación", CGSize(width: 960, height: 720), minimo: CGSize(width: 700, height: 460)); super.init()
-        let h = NSHostingView(rootView: VistaRecorte(m: m, guardar: { [weak self] in self?.guardar(nil) }, copiar: { [weak self] in self?.copiar(nil) }, compartir: { [weak self] in self?.compartir() })); h.sizingOptions = []
+        let h = Alojada(rootView: VistaRecorte(m: m, guardar: { [weak self] in self?.guardar(nil) }, copiar: { [weak self] in self?.copiar(nil) }, compartir: { [weak self] in self?.compartir() })); h.sizingOptions = []
         ventana.contentView = h; ventana.delegate = self
     }
     // Mismos nombres que en el editor: el menú Archivo sirve para los dos.

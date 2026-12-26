@@ -85,7 +85,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     static func abrirInicio(_ s: ModeloInicio.Seccion? = nil) {
         if inicio == nil {
             let m = ModeloInicio(), w = ventanaDeCristal(Marca.nombre, CGSize(width: 820, height: 650), minimo: CGSize(width: 740, height: 440))
-            let h = NSHostingView(rootView: VistaInicio(m: m)); h.sizingOptions = []
+            let h = Alojada(rootView: VistaInicio(m: m)); h.sizingOptions = []
             w.contentView = h; w.delegate = NSApp.delegate as? App; inicio = (w, m)
         }
         inicioVisible = true; inicio!.1.refrescar(); if let s { inicio!.1.seccion = s }
@@ -103,7 +103,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     static func abrirAjustes() {
         if ajustes == nil {
             let w = ventanaDeCristal("Ajustes", CGSize(width: 560, height: 700), minimo: CGSize(width: 520, height: 400))
-            let h = NSHostingView(rootView: VistaAjustes()); h.sizingOptions = []
+            let h = Alojada(rootView: VistaAjustes()); h.sizingOptions = []
             w.contentView = h; w.delegate = NSApp.delegate as? App; ajustes = w
         }
         if !Entorno.captura { frente(); ajustes!.makeKeyAndOrderFront(nil) }

@@ -107,7 +107,7 @@ struct VistaEditor: View {
             Text(verbatim: "\(Int(r.width)) × \(Int(r.height)) px").font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.suave)
             HStack(spacing: 1) {
                 Icono(simbolo: "minus", ayuda: "Alejar (⌘−)", tam: 11) { m.lienzo?.ampliar(0.8) }
-                Button { m.lienzo?.ampliar(nil) } label: { Text("\(Int((m.zoom * 100).rounded())) %").font(.system(size: 11.5, weight: .semibold).monospacedDigit()).foregroundStyle(Color.tinta).frame(width: 46) }.buttonStyle(.plain).help("Ajustar a la ventana (⌘0)")
+                Button { m.lienzo?.ampliar(nil) } label: { Text("\(Int((m.zoom * 100).rounded())) %").font(.system(size: 11.5, weight: .semibold).monospacedDigit()).foregroundStyle(Color.tinta).frame(width: 46) }.buttonStyle(Plano()).help("Ajustar a la ventana (⌘0)")
                 Icono(simbolo: "plus", ayuda: "Acercar (⌘+)", tam: 11) { m.lienzo?.ampliar(1.25) }
             }.padding(2).background(Capsule().fill(Color.relleno))
         }.frame(height: 32).padding(.horizontal, 4)
@@ -165,7 +165,7 @@ struct PanelFondo: View {
 
 /// Ventana normal con el estilo de cristal.
 func ventanaDeCristal(_ titulo: String, _ t: CGSize, minimo: CGSize) -> NSWindow {
-    let w = NSWindow(contentRect: CGRect(origin: .zero, size: t), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+    let w = VentanaCristal(contentRect: CGRect(origin: .zero, size: t), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
     w.title = titulo; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false; w.isOpaque = false; w.backgroundColor = .clear; w.contentMinSize = minimo
     w.tabbingMode = .disallowed
     // Que macOS no guarde en disco una imagen de la ventana para reabrirla: podría verse una captura.
@@ -192,7 +192,7 @@ final class VentanaEditor: NSObject, NSWindowDelegate, NSMenuItemValidation {
         let s = (NSScreen.main?.visibleFrame.size) ?? CGSize(width: 1440, height: 860)
         ventana = ventanaDeCristal("Editor", CGSize(width: min(1180, s.width - 80), height: min(780, s.height - 60)), minimo: CGSize(width: 980, height: 620))
         super.init()
-        let h = NSHostingView(rootView: VistaEditor(m: m, acciones: AccionesEditor(copiar: { [weak self] in self?.copiar(nil) }, guardar: { [weak self] in self?.guardar(nil) }, compartir: { [weak self] in self?.compartir() }, insertar: { [weak self] in self?.insertar() })))
+        let h = Alojada(rootView: VistaEditor(m: m, acciones: AccionesEditor(copiar: { [weak self] in self?.copiar(nil) }, guardar: { [weak self] in self?.guardar(nil) }, compartir: { [weak self] in self?.compartir() }, insertar: { [weak self] in self?.insertar() })))
         h.sizingOptions = []
         ventana.contentView = h; ventana.delegate = self
         ventana.initialFirstResponder = m.lienzo

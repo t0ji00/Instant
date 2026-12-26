@@ -70,7 +70,7 @@ La primera vez, macOS pide permiso para grabar la pantalla. Micrófono, cámara 
 
 - `./build.sh` compila y deja la app en `.build/Instant.app` (firma ad hoc, sin instalar).
 - `./instalar.sh` firma esa app con «Mi certificado», la comprueba, la copia a `/Applications` y la abre. macOS pide la contraseña al firmar. Si ya había un Instant, le pide que se cierre como con ⌘Q (nunca lo fuerza), lo aparta en `anteriores/` y abre el nuevo. Historial, ajustes y permisos se conservan.
-- `./probar.sh` pasa las pruebas del núcleo. `Instant --demo CARPETA --autoprueba` prueba la interfaz, y `--autoprueba-video`, las grabaciones. `--medir-video normal` mide el consumo.
+- `./probar.sh` pasa las pruebas del núcleo. `Instant --demo CARPETA --autoprueba` prueba la interfaz, y `--autoprueba-video`, las grabaciones. `--clics` hace clic en todos los botones de todas las ventanas, sin enseñarlas. `--medir-video normal` mide el consumo.
 - `./capturar.sh` rehace las imágenes de `capturas-demo/`.
 
 Con `--demo` todo es inventado: la pantalla sale de `Nucleo/Demo.swift`, y el portapapeles, la Papelera, las preferencias y el historial son aparte. No pide permisos.

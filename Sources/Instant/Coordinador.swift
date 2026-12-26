@@ -308,7 +308,7 @@ final class Coordinador {
         }
     }
     private func centrar<V: View>(_ v: V) -> PanelFlotante {
-        let h = NSHostingView(rootView: v), t = h.fittingSize, z = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        let h = Alojada(rootView: v), t = h.fittingSize, z = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         let p = PanelFlotante(NSRect(x: z.midX - t.width / 2, y: z.midY - t.height / 2, width: t.width, height: t.height))
         p.contentView = h; p.conTeclado = true; p.hasShadow = true; p.isMovableByWindowBackground = true; p.mostrar()
         return p
@@ -394,8 +394,8 @@ final class SesionLarga {
         guard let s = NSScreen.screens.first(where: { $0.numero == p.id }) else { return }
         let r = NSRect(x: s.frame.minX + zona.minX, y: s.frame.maxY - zona.maxY, width: zona.width, height: zona.height).insetBy(dx: -4, dy: -4)
         let a = PanelFlotante(r, nivel: .statusBar); a.ignoresMouseEvents = true
-        a.contentView = NSHostingView(rootView: RoundedRectangle(cornerRadius: 5).strokeBorder(Color.acento, lineWidth: 3)); a.mostrar(); marco = a
-        let h = NSHostingView(rootView: MandoLarga(m: m, terminar: { [weak self] in self?.terminar() }, cancelar: { [weak self] in self?.terminar(cancelar: true) })), t = CGSize(width: 380, height: 66)
+        a.contentView = Alojada(rootView: RoundedRectangle(cornerRadius: 5).strokeBorder(Color.acento, lineWidth: 3)); a.mostrar(); marco = a
+        let h = Alojada(rootView: MandoLarga(m: m, terminar: { [weak self] in self?.terminar() }, cancelar: { [weak self] in self?.terminar(cancelar: true) })), t = CGSize(width: 380, height: 66)
         var y = r.minY - t.height - 4
         if y < s.visibleFrame.minY { y = r.minY + 10 }
         let b = PanelFlotante(NSRect(x: min(max(r.midX - t.width / 2, s.frame.minX + 8), s.frame.maxX - t.width - 8), y: y, width: t.width, height: t.height), nivel: .statusBar)

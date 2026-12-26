@@ -27,8 +27,8 @@ enum Muestrario {
         }
         Imagen.dibujar(foto(v), r, en: g)
     }
-    static func alojar<V: View>(_ v: V, _ t: CGSize? = nil) -> NSHostingView<V> {
-        let h = NSHostingView(rootView: v), w = PanelFlotante(CGRect(x: -9000, y: -9000, width: 10, height: 10))
+    static func alojar<V: View>(_ v: V, _ t: CGSize? = nil) -> Alojada<V> {
+        let h = Alojada(rootView: v), w = PanelFlotante(CGRect(x: -9000, y: -9000, width: 10, height: 10))
         w.contentView = h; w.setContentSize(t ?? h.fittingSize); h.layoutSubtreeIfNeeded(); sueltas.append(w); return h
     }
     private static var privada = false
