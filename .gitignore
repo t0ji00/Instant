@@ -1,0 +1,5 @@
+.build/
+datos-demo/
+*.app
+.DS_Store
+anteriores/
