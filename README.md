@@ -114,3 +114,9 @@ macOS prepara el modelo de lectura precisa la primera vez que cada app lo usa en
 ## Direcciones
 
 `instant://inicio`, `area`, `ventana`, `pantalla`, `larga`, `texto`, `color`, `medir`, `grabar` (con `?espera=5`, hasta 3600), `repetir`, `historial?buscar=…`, `ajustes`. Solo abren la interfaz: ninguna captura ni borra por sí sola.
+
+## Licencia
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): puedes usarlo, modificarlo y compartirlo, pero no con fines comerciales.
+
+Required Notice: Copyright t0ji00
