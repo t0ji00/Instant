@@ -59,7 +59,8 @@ public enum Exportar {
         try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
         for n in 1...9999 {
             let u = carpeta.appendingPathComponent(nombre + (n == 1 ? "" : " \(n)")).appendingPathExtension(ext)
-            do { try f(o, u); return u }
+            // Lo que sale del historial es privado; en la carpeta de la persona es un archivo normal.
+            do { try f(o, u); chmod(u.path, 0o644); return u }
             catch let e as CocoaError where e.code == .fileWriteFileExists { continue }
         }
         throw CocoaError(.fileWriteFileExists)

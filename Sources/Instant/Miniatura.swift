@@ -18,18 +18,25 @@ final class Miniaturas {
     }
     func acciones(_ c: Captura) -> AccionesMiniatura {
         AccionesMiniatura(
-            copiar: { [weak self] in if let v = c.video { Entorno.portapapeles.poner(archivo: v); Aviso.mostrar("Vídeo copiado") } else { Entorno.portapapeles.poner(c.imagen, escala: c.escala); Aviso.mostrar("Imagen copiada") }; self?.quitar(c) },
+            copiar: { [weak self] in if let v = c.video { Entorno.portapapeles.poner(archivo: v); Aviso.mostrar("Copiado") } else { Entorno.portapapeles.poner(c.imagen, escala: c.escala, oculto: c.privada); Aviso.mostrar("Copiada") }; self?.quitar(c) },
             guardar: { [weak self] in Coordinador.guardar(c) { Aviso.mostrar("Guardada como «\($0.lastPathComponent)»"); self?.quitar(c) } },
             editar: { [weak self] in self?.quitar(c); if c.video == nil { VentanaEditor.abrir(c) } else { VentanaVideo.abrir(c) } },
             fijar: { [weak self] in self?.quitar(c); Fijadas.fijar(c) },
             compartir: { [weak self] v in guard let u = c.paraArrastrar(), !Entorno.demo else { return }; self?.cierres[c.id]?.cancel(); NSSharingServicePicker(items: [u]).show(relativeTo: v.bounds, of: v, preferredEdge: .maxY) },
             borrar: { [weak self] in
                 self?.quitar(c)
-                guard let f = c.ficha else {
-                    // Un vídeo sin historial ya está en la carpeta: se lleva a la Papelera, no se borra.
-                    if let v = c.video { do { _ = try Entorno.papelera.tirar(v); Aviso.mostrar("En la Papelera", "trash") } catch { Aviso.mostrar("No se pudo borrar: \(error.localizedDescription)", "exclamationmark.circle.fill") }; return }
-                    Aviso.mostrar("Captura descartada", "trash"); return }
-                borrarConAviso(f)
+                if let f = c.ficha { borrarConAviso(f); return }
+                // Un vídeo sin historial ya está en la carpeta: se lleva a la Papelera, no se borra.
+                if let v = c.video {
+                    do {
+                        let u = try Entorno.papelera.tirar(v)
+                        Aviso.mostrar("Vídeo en la Papelera", "trash", accion: u.map { u in ("Deshacer", { do { try FileManager.default.moveItem(at: u, to: v); Aviso.mostrar("Vídeo recuperado") } catch { Aviso.mostrar("No se pudo recuperar. Sigue en la Papelera.", "exclamationmark.circle.fill") } }) })
+                    } catch { Aviso.mostrar("No se pudo borrar: \(error.localizedDescription)", "exclamationmark.circle.fill") }
+                    return
+                }
+                // Todavía se está guardando: se borra en cuanto acabe. Si no, volvería a salir en el historial.
+                if c.archivando { c.alArchivar = { borrarConAviso($0) }; return }
+                Aviso.mostrar("Captura descartada", "trash", accion: ("Deshacer", { Miniaturas.yo.anadir(c) }))
             },
             cerrar: { [weak self] in self?.quitar(c) })
     }
@@ -57,11 +64,20 @@ final class Miniaturas {
 }
 
 func borrarConAviso(_ f: Ficha) {
-    let h = Entorno.historial
+    let h = Entorno.historial, que = f.esVideo ? "Vídeo" : "Captura"
     do {
-        let u = try h.borrar(f)
-        Aviso.mostrar("En la Papelera", "trash", accion: u.map { u in ("Deshacer", { do { try h.recuperar(f, desde: u) } catch { Aviso.mostrar("No se pudo recuperar. Sigue en la Papelera.", "exclamationmark.circle.fill") } }) })
+        let (f, u) = try h.borrar(f)
+        Aviso.mostrar("\(que) en la Papelera", "trash", accion: u.map { u in ("Deshacer", {
+            do { try h.recuperar(f, desde: u); Aviso.mostrar(f.esVideo ? "Vídeo recuperado" : "Captura recuperada") } catch { Aviso.mostrar("No se pudo recuperar. Sigue en la Papelera.", "exclamationmark.circle.fill") }
+        }) })
     } catch { Aviso.mostrar("No se pudo borrar: \(error.localizedDescription)", "exclamationmark.circle.fill") }
+}
+/// Rojo y aparte, para no confundirlo con cerrar.
+struct BotonPapelera: View {
+    let accion: () -> Void
+    var body: some View {
+        Button(action: accion) { Image(systemName: "trash.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 28).background(Capsule().fill(Color(nsColor: NSColor(hex: 0xD93636)))).contentShape(Capsule()) }.buttonStyle(Hundir()).help("Llevar a la Papelera").accessibilityLabel("Llevar a la Papelera")
+    }
 }
 
 struct AccionesMiniatura {
@@ -88,14 +104,15 @@ struct VistaMiniatura: View {
         ZStack {
             Image(decorative: mini, scale: 2).resizable().aspectRatio(contentMode: .fill).frame(width: 232, height: 164, alignment: .top).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             if c.video != nil, !dentro { Duracion(s: c.duracion).frame(width: 232, height: 164, alignment: .bottomTrailing) }
+            if c.privada, !dentro { SinGuardar().frame(width: 232, height: 164, alignment: .bottomLeading) }
             if dentro {
                 RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.black.opacity(0.5)).frame(width: 232, height: 164)
                 VStack(spacing: 10) {
-                    HStack { redondo("xmark", "Cerrar", acciones.cerrar); Spacer(); redondo("trash", "Llevar a la Papelera", acciones.borrar) }
+                    HStack { redondo("xmark", c.archivando || c.ficha != nil ? "Cerrar. La captura sigue en el historial" : "Cerrar. No queda ninguna copia", acciones.cerrar); Spacer(); redondo("square.and.arrow.up", "Compartir") { acciones.compartir(ancla) }.background(Ancla(v: ancla)) }
                     Spacer(minLength: 0)
                     HStack(spacing: 8) { grande("Copiar", acciones.copiar); grande("Guardar", acciones.guardar) }
                     Spacer(minLength: 0)
-                    HStack { redondo(c.video == nil ? "pencil" : "scissors", c.video == nil ? "Editar" : "Recortar", acciones.editar); Spacer(); if c.video == nil { redondo("pin.fill", "Fijar encima de las ventanas", acciones.fijar); Spacer() }; redondo("square.and.arrow.up", "Compartir") { acciones.compartir(ancla) }.background(Ancla(v: ancla)) }
+                    HStack { redondo(c.video == nil ? "pencil" : "scissors", c.video == nil ? "Editar" : "Recortar", acciones.editar); if c.video == nil { redondo("pin.fill", "Fijar encima de las ventanas", acciones.fijar) }; Spacer(); BotonPapelera(accion: acciones.borrar) }
                 }.padding(10).frame(width: 232, height: 164).environment(\.colorScheme, .dark).transition(.opacity)
             }
         }
@@ -117,6 +134,23 @@ struct VistaMiniatura: View {
         Button(action: f) { Text(s).letra(12.5).foregroundStyle(Color(nsColor: NSColor(hex: 0x15161C))).frame(width: 78, height: 30).background(Capsule().fill(.white.opacity(0.94))).contentShape(Capsule()) }.buttonStyle(Hundir())
     }
 }
+struct SinGuardar: View {
+    var body: some View {
+        HStack(spacing: 4) { Image(systemName: "eye.slash.fill").font(.system(size: 9, weight: .bold)); Text("Sin guardar").font(.system(size: 11, weight: .semibold)) }
+            .foregroundStyle(.white).padding(.horizontal, 8).frame(height: 20).background(Capsule().fill(.black.opacity(0.65))).padding(7).accessibilityElement(children: .combine)
+    }
+}
+/// Las que están fijadas o abiertas no caducan.
+func protegerVisibles() {
+    guard Entorno.historialListo else { return }
+    // Un vídeo terminado crea su captura en segundo plano.
+    guard Thread.isMainThread else { DispatchQueue.main.async(execute: protegerVisibles); return }
+    MainActor.assumeIsolated {
+        var v: [Captura] = Fijadas.abiertas.compactMap { ($0.contentView as? Fijadas.VistaFijada)?.c }
+        v += VentanaEditor.abiertas.map(\.m.captura)
+        Entorno.historial.proteger(Set(v.compactMap { $0.ficha?.archivo } + VentanaVideo.abiertas.map(\.m.url.lastPathComponent)))
+    }
+}
 /// Etiqueta con lo que dura un vídeo.
 struct Duracion: View {
     let s: Double
@@ -136,9 +170,9 @@ final class Fijadas {
         let q = min(1, z.width * 0.5 / t.width, z.height * 0.6 / t.height); t = CGSize(width: t.width * q, height: t.height * q)
         let p = PanelFlotante(CGRect(x: z.midX - t.width / 2, y: z.midY - t.height / 2, width: t.width, height: t.height))
         p.title = "Captura fijada"; p.hasShadow = true; p.isMovableByWindowBackground = true
-        let v = VistaFijada(c, p); p.contentView = v; abiertas.append(p); p.mostrar()
+        let v = VistaFijada(c, p); p.contentView = v; abiertas.append(p); p.mostrar(); protegerVisibles()
     }
-    static func cerrar(_ p: PanelFlotante) { p.orderOut(nil); p.contentView = nil; abiertas.removeAll { $0 === p } }
+    static func cerrar(_ p: PanelFlotante) { p.orderOut(nil); p.contentView = nil; abiertas.removeAll { $0 === p }; protegerVisibles() }
 
     final class VistaFijada: NSView {
         let c: Captura; weak var panel: PanelFlotante?
@@ -161,7 +195,7 @@ final class Fijadas {
             let w = min(max(p.frame.width * k, 60), 4000), h = w * CGFloat(c.imagen.height) / CGFloat(c.imagen.width)
             p.setFrame(CGRect(x: p.frame.midX - w / 2, y: p.frame.midY - h / 2, width: w, height: h), display: true)
         }
-        @objc func copiar() { Entorno.portapapeles.poner(c.imagen, escala: c.escala); Aviso.mostrar("Imagen copiada") }
+        @objc func copiar() { Entorno.portapapeles.poner(c.imagen, escala: c.escala, oculto: c.privada); Aviso.mostrar("Imagen copiada") }
         @objc func editar() { cerrar(); VentanaEditor.abrir(c) }
         @objc func real() { if let p = panel { escalar(CGFloat(c.imagen.width) / c.escala / p.frame.width) } }
         @objc func transparente() { panel?.alphaValue = max(0.3, (panel?.alphaValue ?? 1) - 0.2) }

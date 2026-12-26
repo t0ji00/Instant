@@ -6,11 +6,12 @@ Capturas de pantalla para macOS: hazlas, edítalas y encuéntralas después por 
 
 ## Qué hace
 
-- **Captura** un área, una ventana, la pantalla o una página larga que se une al desplazarte.
+- **Captura** un área, una ventana, la pantalla o una página larga que se une al desplazarte. El área se captura al soltar el ratón.
 - **Lee** texto y códigos QR, copia el color de un punto y mide distancias.
 - **Graba** vídeo con sonido, micrófono, cámara, clics y atajos, y lo recorta. Exporta MP4 y GIF.
 - **Edita** con flechas, texto, pasos, resaltador y fondos. Encuentra y tapa correos, teléfonos y tarjetas.
 - **Programa** la captura en 3, 5, 8 o 10 segundos, o de 1 a 3600.
+- **No guarda** la siguiente captura si se lo pides: solo queda lo que copies o guardes tú.
 - **Guarda un historial** en el que puedes buscar por el texto de cada captura.
 
 | Programar una captura | Editor |
@@ -27,6 +28,7 @@ Todo lo que se ve en las imágenes es inventado.
 | --- | --- |
 | Control + Comando + X (⌃⌘X) | Capturar con el último tipo elegido |
 | Control + Mayúsculas + Comando + S (⌃⇧⌘S) | Lo mismo |
+| Opción (⌥) al soltar | Dejar la zona para ajustarla en vez de capturar |
 | Intro | Confirmar la zona marcada |
 | Esc | Cancelar la selección o la cuenta atrás |
 
@@ -49,12 +51,16 @@ La primera vez, macOS pide permiso para grabar la pantalla. Micrófono, cámara 
 ## Privacidad
 
 - Todo se queda en el Mac: no hay cuenta, ni servidor, ni estadísticas. El texto se lee con las herramientas de macOS.
-- El historial está en `~/Library/Application Support/Instant` y se puede apagar. Las capturas no van cifradas: las protege tu sesión de macOS.
-- Lo borrado va a la Papelera.
+- El historial está en `~/Library/Application Support/Instant.noindex`. Solo lo puede abrir tu usuario y Spotlight no lo mira. Se puede apagar, o borrar lo antiguo a 1, 7, 30 o 90 días.
+- Las capturas no van cifradas una a una: en reposo las protege FileVault, si lo tienes activado. Una app con acceso a tus archivos podría leerlas. Time Machine las incluye en sus copias.
+- Con «No guardar esta captura», Instant no escribe la imagen, el texto ni la miniatura. Si la arrastras o la compartes, hace un archivo de paso que se quita a los dos minutos. Al copiarla la marca como oculta para los gestores de portapapeles que respetan esa marca, y no pasa a tus otros aparatos.
+- Lo borrado va a la Papelera, y se puede deshacer durante unos segundos.
+- Otra app o una web pueden abrir Instant con `instant://`, pero solo enseñan la selección: capturar o grabar lo decides tú.
 - Tapar no transforma el contenido, lo sustituye: no se puede recuperar desde la imagen exportada. El original sigue en el historial hasta que lo borres.
 
 ## Límites
 
+- «No guardar esta captura» no vale para los vídeos: se escriben en el disco mientras se graban.
 - La captura larga funciona en vertical y necesita que te desplaces despacio.
 - Los datos que se tapan solos dependen de la lectura del texto: revísalos antes de compartir.
 - El vídeo H.264 llega a 4096 píxeles por lado, y el HEVC, a 8192.
@@ -87,11 +93,15 @@ Al abrir la app sale `VistaInicio`, con todos los tipos, Programar, el atajo, la
 
 `Grabador` recibe fotogramas y sonido, descuenta las pausas y escribe un `.mov` por fragmentos de un segundo. `SesionVideo` lleva la grabación en pantalla y `Escena` dibuja la cámara, los clics y los atajos.
 
-- **Recuperación.** El `.mov` vive en `Grabando/`, bloqueado mientras se usa. Al abrir la app, los que nadie usa se terminan y pasan al historial. Un cierre brusco pierde como mucho el último par de segundos.
+- **Recuperación.** El `.mov` vive en `Instant.noindex/Grabando/`, bloqueado mientras se usa. Al abrir la app, los que nadie usa se terminan y pasan al historial. Un cierre brusco pierde como mucho el último par de segundos.
 - **Recortar** vuelve a codificar: lo recortado no queda dentro del archivo nuevo. Sin recorte, el MP4 sale sin perder calidad.
 - **Atajos.** Solo se enseñan combinaciones con ⌘ o ⌃ y teclas especiales, nunca texto corriente. Con un campo seguro activo no se enseña nada.
 - **Permisos.** Micrófono, cámara y «Monitorización de entrada» se piden al encender su opción, después de explicarlos. Si se retiran, la opción se apaga.
 - Las ventanas de Instant no salen en las grabaciones.
+
+## Archivos
+
+`Privado` crea carpetas 0700 y archivos 0600, y al abrir corrige los de versiones anteriores sin leerlos. La carpeta acaba en `.noindex` porque es lo que Spotlight respeta en macOS 27. En `Instant` queda un enlace, para que una versión antigua siga encontrando el historial. La caducidad se mira al abrir y al guardar; lo fijado o abierto espera.
 
 ## Tapar
 

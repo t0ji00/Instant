@@ -31,14 +31,15 @@ enum Muestrario {
         let h = NSHostingView(rootView: v), w = PanelFlotante(CGRect(x: -9000, y: -9000, width: 10, height: 10))
         w.contentView = h; w.setContentSize(t ?? h.fittingSize); h.layoutSubtreeIfNeeded(); sueltas.append(w); return h
     }
+    private static var privada = false
     private static var sueltas: [NSWindow] = []
 
     static func seleccion(_ m: Modo, _ zona: CGRect?, cursor: CGPoint, arrastrando: Bool = false, tiempos: Bool = false) async -> CGContext {
-        let f = Entorno.fuente as! FuenteDemo, e = EstadoSeleccion(); e.modo = m; e.hayUltima = true; if tiempos { e.verTiempos = true; e.espera = 8 }
+        let f = Entorno.fuente as! FuenteDemo, e = EstadoSeleccion(); e.modo = m; e.hayUltima = true; e.privada = privada; if tiempos { e.verTiempos = true; e.espera = 8 }
         let v = VistaSeleccion(f.info, f.escritorio, ventanas: Demo.ventanas, estado: e)
         let w = VentanaSeleccion(v, en: CGRect(x: -9000, y: -9000, width: FuenteDemo.tamano.width, height: FuenteDemo.tamano.height)); sueltas.append(w)
         v.layoutSubtreeIfNeeded()
-        if let z = zona { v.bajar(z.origin); v.arrastrar(CGPoint(x: z.maxX, y: z.maxY)); if !arrastrando { v.soltar(CGPoint(x: z.maxX, y: z.maxY)) } }
+        if let z = zona { v.bajar(z.origin); v.arrastrar(CGPoint(x: z.maxX, y: z.maxY)); if !arrastrando { v.soltar(CGPoint(x: z.maxX, y: z.maxY), .option) } }
         else { v.mouseMoved(with: NSEvent.mouseEvent(with: .mouseMoved, location: CGPoint(x: cursor.x, y: FuenteDemo.tamano.height - cursor.y), modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!) }
         await esperar(0.5)
         let g = lienzo(FuenteDemo.tamano)
@@ -71,6 +72,7 @@ enum Muestrario {
         app.mainMenu = App.menuPrincipal()
         let g: CGContext
         switch n {
+        case "seleccion-privada": privada = true; g = await seleccion(.area, CGRect(x: 120, y: 110, width: 640, height: 520), cursor: .zero)
         case "seleccion": g = await seleccion(.area, CGRect(x: 120, y: 110, width: 640, height: 520), cursor: .zero)
         case "arrastre": g = await seleccion(.area, CGRect(x: 690, y: 240, width: 470, height: 330), cursor: .zero, arrastrando: true)
         case "ventana": g = await seleccion(.ventana, nil, cursor: CGPoint(x: 1000, y: 400))
@@ -97,10 +99,11 @@ enum Muestrario {
                 if n == "editor-fondo" { m.elegida = nil; m.verFondo = true; m.cambiar { $0.fondo.degradado = Degradado.todos[1]; $0.fondo.proporcion = 4.0 / 3 } }
             }
             g = await ventana(e.ventana)
-        case "miniatura":
+        case "miniatura", "miniatura-privada":
+            privada = n != "miniatura"
             let f = Entorno.fuente as! FuenteDemo, t = CGSize(width: 720, height: 320); g = lienzo(t)
             Imagen.dibujar(f.escritorio, CGRect(x: -300, y: -560, width: 1440, height: 900), en: g)
-            let c = Captura(await nota(), modo: .ventana, escala: 2)
+            let c = Captura(await nota(), modo: .ventana, escala: 2, privada: privada)
             for (i, d) in [false, true].enumerated() {
                 let v = alojar(VistaMiniatura(c: c, acciones: .init(), dentro: d), Miniaturas.tamano); await esperar(0.5)
                 let r = CGRect(x: 50 + CGFloat(i) * 325, y: 48, width: 292, height: 224); pegar(v, en: r, forma: CGRect(x: r.midX - 122, y: r.midY - 88, width: 244, height: 176), radio: 20, g)
@@ -124,11 +127,12 @@ enum Muestrario {
             _ = await Autoprueba.hasta { m.tira.count == 12 }; g = await ventana(v.ventana)
         case "historial-videos":
             await llenarHistorial(); _ = await video(3); App.abrirHistorial(); await esperar(1); g = await ventana(App.historial!.0)
-        case "inicio", "inicio-grabar", "inicio-permiso", "inicio-mitad", "inicio-tiempo":
+        case "inicio", "inicio-grabar", "inicio-permiso", "inicio-mitad", "inicio-tiempo", "inicio-privada":
             await llenarHistorial(); Ajustes.yo.ultima = (1, CGRect(x: 100, y: 100, width: 400, height: 300))
             if n == "inicio-permiso" { (Entorno.fuente as! FuenteDemo).permitida = false }
             if n == "inicio-grabar" { Ajustes.yo.tipo = .grabar; Ajustes.yo.vMicrofono = true }
             if n == "inicio-tiempo" { Ajustes.yo.esperaPropia = 25; Ajustes.yo.espera = 25; Ajustes.yo.tipo = .ventana }
+            Coordinador.yo.estado.privada = n == "inicio-privada"
             App.abrirInicio(.capturar); let w = App.inicio!.0
             if n == "inicio-mitad" { w.setContentSize(CGSize(width: 740, height: 440)); await bajar(w, 0.5) }
             g = await ventana(w)
@@ -143,7 +147,7 @@ enum Muestrario {
             let f = Entorno.fuente as! FuenteDemo; Ajustes.yo.pantallaPedida = true; let v = alojar(VistaPermiso(otra: .init(ajustes: {}, reabrir: {}), texto: "En Ajustes del Sistema, abre Privacidad y seguridad, entra en «Grabación de pantalla y audio del sistema» y activa Instant. Si ya está activada, vuelve a abrir Instant para que haga efecto.") {}); await esperar(0.5)
             let t = v.bounds.size, r = CGRect(x: 60, y: 60, width: t.width, height: t.height); g = lienzo(CGSize(width: t.width + 120, height: t.height + 120)); Imagen.dibujar(f.escritorio, CGRect(x: -700, y: -80, width: 1440, height: 900), en: g); pegar(v, en: r, forma: r, radio: 26, g)
         case "ajustes": App.abrirAjustes(); g = await ventana(App.ajustes!)
-        case "ajustes-mitad", "ajustes-final": App.abrirAjustes(); await bajar(App.ajustes!, n == "ajustes-mitad" ? 0.5 : 1); g = await ventana(App.ajustes!)
+        case "ajustes-mitad", "ajustes-final", "ajustes-plazo": if n == "ajustes-plazo" { await llenarHistorial(); _ = try? Entorno.historial.anadir(await nota(), modo: .area, fecha: Date().addingTimeInterval(-9 * 86400)); Ajustes.yo.pedirCaducidad(7); await esperar(0.5) }; App.abrirAjustes(); await bajar(App.ajustes!, n == "ajustes-mitad" ? 0.5 : 1); g = await ventana(App.ajustes!)
         case "historial-mitad": await llenarHistorial(); App.abrirHistorial(); await esperar(1); App.historial!.0.setContentSize(CGSize(width: 740, height: 440)); await bajar(App.historial!.0, 0.5); g = await ventana(App.historial!.0)
         case "texto", "permiso", "larga":
             let f = Entorno.fuente as! FuenteDemo, v: NSView, radio: CGFloat, m: CGFloat

@@ -18,6 +18,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         Ajustes.yo.aplicar(); Entorno.limpiarPaso()
+        let h = Entorno.historial; DispatchQueue.global(qos: .utility).async { Entorno.cerrarDatos(); if h.dias > 0 { h.aplicarLimite() } }
         NSApp.mainMenu = Self.menuPrincipal()
         if !Entorno.demo {
             let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -64,8 +65,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Una dirección solo abre la interfaz: capturar siempre lo decide la persona.
     @MainActor static func cumplir(_ o: Orden) {
         switch o {
-        case .modo(let m, let s): Coordinador.yo.empezar(m, espera: s)
-        case .repetir: Coordinador.yo.empezar(.area, proponerUltima: true)
+        case .modo(let m, let s): Coordinador.yo.empezarDesdeFuera(m, espera: s)
+        case .repetir: Coordinador.yo.empezarDesdeFuera(.area, proponerUltima: true)
         case .inicio: abrirInicio(.capturar)
         case .historial(let b): abrirHistorial(b)
         case .ajustes: abrirAjustes()

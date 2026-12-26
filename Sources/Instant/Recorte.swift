@@ -169,7 +169,7 @@ final class VentanaVideo: NSObject, NSWindowDelegate {
     static func abrir(_ c: Captura) -> VentanaVideo? {
         if let v = abiertas.first(where: { $0.m.url == c.video }) { v.ventana.makeKeyAndOrderFront(nil); return v }
         guard let u = c.video, FileManager.default.fileExists(atPath: u.path), let m = ModeloRecorte(c) else { Aviso.mostrar("No se encuentra ese vídeo", "exclamationmark.circle.fill"); return nil }
-        let v = VentanaVideo(m); abiertas.append(v)
+        let v = VentanaVideo(m); abiertas.append(v); protegerVisibles()
         if !Entorno.captura { App.frente(); v.ventana.makeKeyAndOrderFront(nil) }
         return v
     }
@@ -183,5 +183,5 @@ final class VentanaVideo: NSObject, NSWindowDelegate {
     @objc func copiar(_ s: Any?) { paso { Entorno.portapapeles.poner(archivo: $0); Aviso.mostrar("Vídeo copiado") } }
     private func compartir() { paso { [weak self] u in guard !Entorno.demo, let v = self?.ventana.contentView else { return }; NSSharingServicePicker(items: [u]).show(relativeTo: CGRect(x: v.bounds.maxX - 330, y: v.isFlipped ? 46 : v.bounds.maxY - 46, width: 1, height: 1), of: v, preferredEdge: .minY) } }
     private func paso(_ f: @escaping (URL) -> Void) { if m.formato == .mp4, !m.recortado { f(m.url) } else { m.exportar(a: Entorno.paso.appendingPathComponent("vídeos"), f) } }
-    func windowWillClose(_ n: Notification) { m.cerrar(); ventana.contentView = nil; Self.abiertas.removeAll { $0 === self }; App.revisarDock() }
+    func windowWillClose(_ n: Notification) { m.cerrar(); ventana.contentView = nil; Self.abiertas.removeAll { $0 === self }; protegerVisibles(); App.revisarDock() }
 }

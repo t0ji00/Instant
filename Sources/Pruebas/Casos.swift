@@ -272,7 +272,7 @@ func casosHistorial() {
         try r.borrar(f)
     }
     caso("Historial: borrar va a la Papelera, no deja texto atrás y se recupera") {
-        let h = nuevo(), f = h.buscar("factura")[0], u = try h.borrar(f)
+        let h = nuevo(), f = h.buscar("factura")[0], u = try h.borrar(f).papelera
         comprobar(h.buscar("factura").isEmpty && u != nil && FileManager.default.fileExists(atPath: u!.path), "en la Papelera")
         let resto = try FileManager.default.contentsOfDirectory(atPath: c.appendingPathComponent(".indice").path).filter { $0.hasPrefix(f.archivo) }
         comprobar(resto.isEmpty, "sin restos", "\(resto)")
@@ -289,6 +289,42 @@ func casosHistorial() {
         comprobar(h.buscar().count == 3 && h.ocupado <= h.limite, "quedan 3", "\(h.buscar().count)"); comprobar(h.buscar().first?.fecha == Date(timeIntervalSince1970: 300), "la nueva sigue")
         comprobar(try FileManager.default.contentsOfDirectory(atPath: basura.path).count == antes + 3, "las otras, en la Papelera")
         h.limite = 10; h.aplicarLimite(); comprobar(h.buscar().isEmpty, "al bajar el límite")
+    }
+    caso("Historial: las antiguas caducan al abrir y al guardar, salvo las que están a la vista") {
+        let d = temporal.appendingPathComponent("caduca"), h = Historial(d, papelera: PapeleraDeCarpeta(basura)), hoy = Date(timeIntervalSince1970: 1_800_000_000), dia = 86400.0; h.reloj = { hoy }
+        func van(_ n: Int) -> [Int] { h.caducadas(n).map(\.ancho) }
+        for (i, x) in [0.5, 2, 8, 31, 91, 400].enumerated() { let f = try h.anadir(lisa(10 + i, 9), modo: .area, fecha: hoy.addingTimeInterval(-x * dia)); h.ponerTexto(f.archivo, "nota \(i)") }
+        comprobar(h.buscar().count == 6 && h.dias == 0 && van(0).isEmpty, "de fábrica no caduca nada"); h.aplicarLimite(); comprobar(h.buscar().count == 6, "ni al abrir")
+        comprobar([1, 7, 30, 90].map { van($0).count } == [5, 4, 3, 2], "cuenta las que se irían", "\([1, 7, 30, 90].map { van($0) })"); comprobar(h.buscar().count == 6, "contar no borra")
+        let fija = h.buscar().last!; h.proteger([fija.archivo]); comprobar(van(90).count == 1, "la fijada no cuenta")
+        let antes = try FileManager.default.contentsOfDirectory(atPath: basura.path).count; h.dias = 30; h.aplicarLimite()
+        comprobar(h.buscar().map(\.ancho) == [10, 11, 12, 15], "quedan las recientes y la fijada", "\(h.buscar().map(\.ancho))"); comprobar(try FileManager.default.contentsOfDirectory(atPath: basura.path).count == antes + 2, "las otras, a la Papelera")
+        comprobar(try FileManager.default.contentsOfDirectory(atPath: d.appendingPathComponent(".indice").path).count == 8, "sin su texto ni su miniatura")
+        h.dias = 7; let r = try h.anadir(lisa(77, 9), modo: .area, fecha: hoy.addingTimeInterval(-50 * dia)); comprobar(h.buscar().map(\.ancho) == [10, 11, 77, 15], "al guardar también, sin tocar la nueva", "\(h.buscar().map(\.ancho))")
+        h.proteger([]); h.aplicarLimite(); comprobar(h.buscar().map(\.ancho) == [10, 11] && r.ancho == 77, "al soltarla caduca")
+    }
+    caso("Permisos: solo su dueño, también lo que ya había, y sin abrir nada") {
+        let d = temporal.appendingPathComponent("permisos"), fm = FileManager.default
+        func modo(_ u: URL) -> Int { (try? fm.attributesOfItem(atPath: u.path)[.posixPermissions] as? Int) ?? -1 }
+        func todos() -> [Int] { [modo(d)] + ((fm.enumerator(atPath: d.path)?.allObjects as? [String]) ?? []).map { modo(d.appendingPathComponent($0)) } }
+        let h = Historial(d, papelera: PapeleraDeCarpeta(basura)), f = try h.anadir(lisa(9, 9), modo: .area); h.ponerTexto(f.archivo, "x")
+        comprobar(Set(todos()) == [0o700, 0o600] && modo(h.url(f)) == 0o600 && modo(d) == 0o700, "lo nuevo nace cerrado", "\(todos().map { String($0, radix: 8) })")
+        let u = try h.borrar(f).papelera!; chmod(u.path, 0o644); try h.recuperar(f, desde: u); comprobar(modo(h.miniatura(f)) == 0o600, "y lo recuperado")
+        // Como lo dejó la versión anterior, con un archivo que ni su dueño puede leer: basta el nombre.
+        for x in (fm.enumerator(atPath: d.path)?.allObjects as? [String]) ?? [] { let p = d.appendingPathComponent(x); chmod(p.path, x == ".indice" ? 0o755 : 0o644) }; chmod(d.path, 0o755); chmod(h.miniatura(f).path, 0)
+        let fuera = temporal.appendingPathComponent("ajeno"); try Data([1]).write(to: fuera); chmod(fuera.path, 0o644); try fm.createSymbolicLink(at: d.appendingPathComponent("enlace"), withDestinationURL: fuera)
+        comprobar(Privado.cerrar(d) == 5, "corrige lo que había"); comprobar(modo(h.url(f)) == 0o600 && modo(h.miniatura(f)) == 0o600 && modo(d) == 0o700, "todo cerrado"); comprobar(modo(fuera) == 0o644, "no sigue enlaces"); comprobar(Privado.cerrar(d) == 0, "la segunda vez no toca nada")
+        let c = try Exportar.copiar(h.url(f), a: temporal.appendingPathComponent("salida"), nombre: "copia", ext: "png"); comprobar(modo(c) == 0o644, "lo que se saca es un archivo normal")
+    }
+    caso("Fuera de Spotlight: la carpeta cambia de nombre sin perder nada") {
+        let r = temporal.appendingPathComponent("mudanza"), fm = FileManager.default
+        // Cada vez se forma de nuevo, como hace la app al abrirse.
+        func abrir(_ n: String) -> Historial { Historial(r.appendingPathComponent(n).appendingPathComponent("Historial"), papelera: PapeleraDeCarpeta(basura)) }
+        let f = try abrir("Instant").anadir(lisa(33, 9), modo: .area), n = Privado.sinIndice("Instant", en: r)
+        comprobar(n.lastPathComponent == "Instant.noindex" && abrir("Instant.noindex").buscar() == [f], "siguen todas")
+        let g = try abrir("Instant").anadir(lisa(34, 9), modo: .area); comprobar(abrir("Instant").buscar().count == 2 && abrir("Instant.noindex").buscar().contains(g), "una versión antigua las ve y guarda en el mismo sitio")
+        comprobar(Privado.sinIndice("Instant", en: r).path == n.path, "una sola vez"); comprobar(try fm.contentsOfDirectory(atPath: r.path).count == 2, "sin copias")
+        comprobar(Privado.sinIndice("Otra", en: r).lastPathComponent == "Otra.noindex", "si es nueva, nace así")
     }
     caso("Historial: buscar entre 2000") {
         let d = temporal.appendingPathComponent("muchas"), i = d.appendingPathComponent(".indice"), png = try Exportar.datos(lisa(4, 4), .png)

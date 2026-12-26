@@ -19,12 +19,13 @@ enum AutopruebaVideo {
         func taller() -> [String] { archivos(Entorno.taller.carpeta) }
         func empezada() async -> SesionVideo? { _ = await A.hasta { c.grabando?.grabador != nil && (c.grabando?.grabador?.duracion() ?? 0) > 0 }; return c.grabando }
 
+        aj.alSoltar = false
         await A.caso("Opciones de fábrica: solo el sonido del Mac") {
             let o = aj.opcionesVideo; A.comprobar(o.sonido && !o.microfono && !o.camara && !o.clics && !o.teclas, "opciones", "\(o)")
         }
         await A.caso("Grabar un área: marcar, grabar, pausar, seguir y terminar") {
             App.cumplir(.modo(.grabar, espera: nil)); _ = await A.hasta { !c.ventanas.isEmpty }; guard let v = c.ventanas.first?.vista else { A.comprobar(false, "abre"); return }
-            A.comprobar(c.grabando == nil, "una dirección no graba"); v.layoutSubtreeIfNeeded()
+            A.comprobar(c.grabando == nil, "una dirección no graba"); v.layoutSubtreeIfNeeded(); await Muestrario.esperar(0.8)
             A.arrastrar(v, P(200, 150), P(600, 450)); A.comprobar(v.zona == CGRect(x: 200, y: 150, width: 400, height: 300) && !v.acciones.isHidden, "zona y botón"); A.comprobar(c.grabando == nil, "marcar no graba")
             A.tecla(v, 36, "\r"); guard let s = await empezada() else { A.comprobar(false, "graba"); return }
             A.comprobar(c.ventanas.isEmpty, "se quita la selección"); c.empezar(.grabar); await Muestrario.esperar(0.3); A.comprobar(c.ventanas.isEmpty && Aviso.ultimo == "Ya se está grabando", "no se puede grabar dos veces")

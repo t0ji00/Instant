@@ -20,6 +20,12 @@ final class EstadoSeleccion: ObservableObject {
     var conTiempo: Bool { modo != .color && modo != .medir }
     var forma: Modo { modo == .grabar ? objetivo : modo }
     @Published var espera = 0
+    /// «No guardar esta captura»: solo para la siguiente imagen. No se recuerda entre sesiones.
+    @Published var privada = false
+    /// Color y Medir no guardan nada, y un vídeo se escribe en el disco mientras se graba.
+    static func admite(_ m: Modo) -> Bool { ![.color, .medir, .grabar].contains(m) }
+    func noGuardaCon(_ m: Modo) -> Bool { privada && Self.admite(m) }
+    var noGuarda: Bool { privada && Self.admite(modo) }
     /// Fila de tiempos de la barra.
     @Published var verTiempos = false
     @Published var proporcion: Proporcion = .libre
@@ -50,6 +56,8 @@ final class VistaSeleccion: NSView {
     private enum Gesto { case nada, crear(CGPoint), tirador(Tirador, CGRect), mover(CGPoint, CGRect) }
     private var gesto = Gesto.nada
     private var espacio = false
+    /// Opción antes de empezar marca desde el centro; al soltar, deja la zona para ajustarla. Así pulsarla a mitad no mueve lo marcado.
+    private var desdeCentro = false
     private lazy var pixeles = Imagen.pixeles(imagen)
 
     private let fondo = CALayer(), sombra = CAShapeLayer(), borde = CAShapeLayer(), tercios = CAShapeLayer(), tiradores = CAShapeLayer(), guias = CAShapeLayer()
@@ -133,13 +141,17 @@ final class VistaSeleccion: NSView {
         (estado.forma == .ventana || estado.forma == .pantalla ? NSCursor.pointingHand : .crosshair).set()
     }
 
-    override func mouseDown(with e: NSEvent) { bajar(punto(e), clics: e.clickCount) }
-    override func mouseDragged(with e: NSEvent) { arrastrar(punto(e), e.modifierFlags) }
-    override func mouseUp(with e: NSEvent) { soltar(punto(e)) }
+    /// Recién abierta desde otra app, no hace caso a un clic o un Intro que iban a otro sitio.
+    var sordaHasta = 0.0
+    private var sorda: Bool { ProcessInfo.processInfo.systemUptime < sordaHasta }
+    private var abajo = false
+    override func mouseDown(with e: NSEvent) { if sorda { return }; abajo = true; bajar(punto(e), clics: e.clickCount, e.modifierFlags) }
+    override func mouseDragged(with e: NSEvent) { guard abajo else { return }; arrastrar(punto(e), e.modifierFlags) }
+    override func mouseUp(with e: NSEvent) { guard abajo else { return }; abajo = false; soltar(punto(e), e.modifierFlags) }
     override func rightMouseDown(with e: NSEvent) { alElegir(.cancelar) }
 
-    func bajar(_ p: CGPoint, clics: Int = 1) {
-        apuntar(p)
+    func bajar(_ p: CGPoint, clics: Int = 1, _ f: NSEvent.ModifierFlags = []) {
+        apuntar(p); desdeCentro = f.contains(.option)
         guard arrastra else { return }
         if clics == 2, let z = zona, z.contains(p) { confirmar(); return }
         if let z = zona, let t = Geometria.tirador(en: p, z, radio: 9) { gesto = .tirador(t, z) }
@@ -158,14 +170,14 @@ final class VistaSeleccion: NSView {
                 // Con la barra espaciadora pulsada se mueve lo ya marcado.
                 let n = Geometria.mover(z, p.x - c.x, p.y - c.y, limites: bounds)
                 gesto = .crear(CGPoint(x: a.x + n.minX - z.minX, y: a.y + n.minY - z.minY)); zona = n
-            } else { zona = Geometria.crear(a, p, limites: bounds, proporcion: k, desdeCentro: f.contains(.option)) }
+            } else { zona = Geometria.crear(a, p, limites: bounds, proporcion: k, desdeCentro: desdeCentro) }
         case .tirador(let t, let r): zona = Geometria.arrastrar(r, t, a: p, limites: bounds, proporcion: k)
         case .mover(let a, let r): zona = Geometria.mover(r, p.x - a.x, p.y - a.y, limites: bounds)
         }
         if !estado.ocupado { estado.ocupado = true }
         pintar()
     }
-    func soltar(_ p: CGPoint) {
+    func soltar(_ p: CGPoint, _ f: NSEvent.ModifierFlags = []) {
         cursor = p
         defer { gesto = .nada; if estado.ocupado { estado.ocupado = false }; pintar() }
         switch estado.forma {
@@ -174,7 +186,12 @@ final class VistaSeleccion: NSView {
         case .color: if let m = muestra { alElegir(.color(m)) }
         case .area, .larga, .texto, .medir, .grabar:
             if let z = zona, z.width < 4 || z.height < 4 { zona = nil }
-            if case .crear = gesto, zona != nil, estado.forma == .texto || (estado.modo == .area && Ajustes.yo.alSoltar) { gesto = .nada; confirmar() }
+            guard case .crear = gesto, let z = zona else { return }
+            if estado.forma == .texto { gesto = .nada; confirmar() }
+            else if estado.modo == .area, Ajustes.yo.alSoltar, !f.contains(.option) {
+                // Un temblor de la mano al hacer clic no es una captura.
+                if max(z.width, z.height) < 8 { zona = nil } else { gesto = .nada; confirmar() }
+            }
         }
     }
     func confirmar() {
@@ -193,6 +210,7 @@ final class VistaSeleccion: NSView {
     // MARK: Teclado
 
     override func keyDown(with e: NSEvent) {
+        if sorda, e.keyCode != 53 { return }
         let paso: CGFloat = (e.modifierFlags.contains(.shift) ? 10 : 1) / info.escala, estirar = e.modifierFlags.contains(.option)
         func mover(_ x: CGFloat, _ y: CGFloat) {
             guard let z = zona else { return }
@@ -373,10 +391,20 @@ struct BarraModos: View {
             if e.verTiempos, e.conTiempo { ElegirTiempo(valor: e.espera, conYa: true, mal: .constant(false), elegir: { e.espera = $0 }, terminar: foco).transition(.opacity) }
             if e.modo == .grabar { OpcionesGrabar(e: e, objetivo: objetivo, permiso: permiso).transition(.opacity) }
             modos
+            if let p = pista { Text(p).font(.system(size: 11.5)).foregroundStyle(Color.suave).multilineTextAlignment(.center).padding(.bottom, 3).transition(.opacity) }
         }
         .padding(7).cristal(RoundedRectangle(cornerRadius: 23, style: .continuous), dentro: true)
         .shadow(color: .black.opacity(0.28), radius: 14, y: 5).padding(34).fixedSize()
         .opacity(e.ocupado ? 0 : 1).offset(y: e.ocupado && !Movimiento.reducido ? 14 : 0).allowsHitTesting(!e.ocupado).animation(Movimiento.suave, value: e.ocupado)
+    }
+    /// Qué va a pasar al soltar el ratón.
+    var pista: String? {
+        let t = [comoSale, e.noGuarda ? "No se guarda en ningún sitio: cópiala o guárdala desde la miniatura." : e.privada && e.modo == .grabar ? "Los vídeos sí se guardan: «No guardar» es solo para imágenes." : nil].compactMap { $0 }
+        return t.isEmpty ? nil : t.joined(separator: "\n")
+    }
+    private var comoSale: String? {
+        guard e.modo == .area, Ajustes.yo.alSoltar else { return nil }
+        return (e.espera > 0 ? "Al soltar empieza la cuenta de \(Espera.reloj(e.espera))\(e.espera < 60 ? " s" : "")" : "Se captura al soltar el ratón") + ". Suelta con Opción (⌥) para ajustar antes la zona."
     }
     private var modos: some View {
         HStack(spacing: 4) {
@@ -399,6 +427,7 @@ struct BarraModos: View {
             }
             Rectangle().fill(Color(nsColor: Tema.linea)).frame(width: 1, height: 34).padding(.horizontal, 4)
             Chapa(simbolo: "timer", texto: e.espera == 0 ? "Ya" : Espera.reloj(e.espera) + (e.espera < 60 ? " s" : ""), ayuda: "Programar la captura", activa: e.espera > 0, accion: tiempos).disabled(!e.conTiempo).opacity(e.conTiempo ? 1 : 0.35)
+            Chapa(simbolo: e.noGuarda ? "eye.slash.fill" : "eye.slash", texto: "No guardar", ayuda: e.noGuarda ? "No guardar esta captura: activado" : "No guardar esta captura", activa: e.noGuarda, ancho: 66) { withAnimation(Movimiento.resorte) { e.privada.toggle() } }.disabled(!EstadoSeleccion.admite(e.modo)).opacity(EstadoSeleccion.admite(e.modo) ? 1 : 0.35)
             Chapa(simbolo: "aspectratio", texto: e.proporcion.nombre, ayuda: "Proporción de la zona", activa: e.proporcion != .libre) {
                 let t = Proporcion.todas, i = t.firstIndex(of: e.proporcion) ?? 0; withAnimation(Movimiento.resorte) { e.proporcion = t[(i + 1) % t.count] }
             }.disabled(e.forma != .area).opacity(e.forma == .area ? 1 : 0.35)
@@ -437,12 +466,13 @@ struct OpcionesGrabar: View {
 
 private struct Chapa: View {
     let simbolo: String, texto: String, ayuda: String, activa: Bool
+    var ancho: CGFloat = 52
     let accion: () -> Void
     @Local private var encima = false
     var body: some View {
         Button(action: accion) {
             VStack(spacing: 4) { Image(systemName: simbolo).font(.system(size: 15, weight: .semibold)).frame(height: 20); Text(texto).letra(10.5).contentTransition(.opacity) }
-                .foregroundStyle(activa ? Color.acento : .tinta).frame(width: 52, height: 50)
+                .foregroundStyle(activa ? Color.acento : .tinta).frame(width: ancho, height: 50)
                 .background { if encima { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.relleno) } }.contentShape(Rectangle())
         }.buttonStyle(Hundir()).onHover { encima = $0 }.help(ayuda).accessibilityLabel(ayuda).accessibilityValue(texto)
     }

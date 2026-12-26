@@ -168,6 +168,8 @@ func ventanaDeCristal(_ titulo: String, _ t: CGSize, minimo: CGSize) -> NSWindow
     let w = NSWindow(contentRect: CGRect(origin: .zero, size: t), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
     w.title = titulo; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false; w.isOpaque = false; w.backgroundColor = .clear; w.contentMinSize = minimo
     w.tabbingMode = .disallowed
+    // Que macOS no guarde en disco una imagen de la ventana para reabrirla: podría verse una captura.
+    w.isRestorable = false
     // Una barra vacía baja los botones de la ventana a la altura de la cabecera.
     let b = NSToolbar(); w.toolbar = b; w.toolbarStyle = .unified
     if Entorno.captura { w.setFrameOrigin(CGPoint(x: -9000, y: -9000)) } else { w.center() }
@@ -181,7 +183,7 @@ final class VentanaEditor: NSObject, NSWindowDelegate, NSMenuItemValidation {
 
     @discardableResult
     static func abrir(_ c: Captura) -> VentanaEditor {
-        let e = VentanaEditor(c); abiertas.append(e)
+        let e = VentanaEditor(c); abiertas.append(e); protegerVisibles()
         if !Entorno.captura { App.frente(); e.ventana.makeKeyAndOrderFront(nil) }
         return e
     }
@@ -201,14 +203,14 @@ final class VentanaEditor: NSObject, NSWindowDelegate, NSMenuItemValidation {
     @objc func acercar(_ s: Any?) { m.lienzo?.ampliar(1.25) }
     @objc func alejar(_ s: Any?) { m.lienzo?.ampliar(0.8) }
     @objc func ajustar(_ s: Any?) { m.lienzo?.ampliar(nil) }
-    @objc func copiar(_ s: Any?) { guard let i = m.exportar() else { return }; Entorno.portapapeles.poner(i, escala: m.captura.escala); Aviso.mostrar("Imagen copiada") }
+    @objc func copiar(_ s: Any?) { guard let i = m.exportar() else { return }; Entorno.portapapeles.poner(i, escala: m.captura.escala, oculto: m.captura.privada); Aviso.mostrar("Imagen copiada") }
     @objc func guardar(_ s: Any?) { guardarY {} }
     func guardarY(_ luego: @escaping () -> Void) {
         guard let i = m.exportar() else { return }
         Coordinador.guardar(i, escala: m.captura.escala) { u in Aviso.mostrar("Guardada como «\(u.lastPathComponent)»", accion: Entorno.demo ? nil : ("Ver", { NSWorkspace.shared.activateFileViewerSelecting([u]) })); luego() }
     }
     func compartir() {
-        guard let i = m.exportar(), let u = Captura(i, modo: m.captura.modo, escala: m.captura.escala).paraArrastrar(), !Entorno.demo, let v = ventana.contentView else { return }
+        guard let i = m.exportar(), let u = Captura(i, modo: m.captura.modo, escala: m.captura.escala, privada: m.captura.privada).paraArrastrar(), !Entorno.demo, let v = ventana.contentView else { return }
         NSSharingServicePicker(items: [u]).show(relativeTo: CGRect(x: v.bounds.maxX - 330, y: v.isFlipped ? 44 : v.bounds.maxY - 44, width: 1, height: 1), of: v, preferredEdge: .minY)
     }
     func insertar() {
@@ -236,5 +238,5 @@ final class VentanaEditor: NSObject, NSWindowDelegate, NSMenuItemValidation {
         }
         return false
     }
-    func windowWillClose(_ n: Notification) { ventana.contentView = nil; Self.abiertas.removeAll { $0 === self }; App.revisarDock() }
+    func windowWillClose(_ n: Notification) { ventana.contentView = nil; Self.abiertas.removeAll { $0 === self }; protegerVisibles(); App.revisarDock() }
 }

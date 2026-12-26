@@ -13,6 +13,7 @@ enum Medidor {
     }
 
     static func medir() async {
+        Ajustes.yo.alSoltar = false
         _ = (Entorno.fuente as! FuenteDemo).escritorio
         let c = Coordinador.yo, f = Entorno.fuente as! FuenteDemo
         print(String(format: "Abrir la selección con la imagen ya lista: %.1f ms", ms { c.estado.modo = .area; c.abrir([(f.info, f.escritorio)], Demo.ventanas); c.ventanas[0].contentView!.layoutSubtreeIfNeeded(); CATransaction.flush() }))
@@ -46,6 +47,7 @@ enum Medidor {
 
     /// Hace una captura completa, abre y cierra el editor y el historial, y se queda esperando.
     static func quedarse() async {
+        Ajustes.yo.alSoltar = false
         print(String(format: "Memoria al arrancar: %.0f MB", memoria))
         let c = Coordinador.yo
         if let v = await Autoprueba.abrir() { Autoprueba.arrastrar(v, CGPoint(x: 100, y: 100), CGPoint(x: 900, y: 600)); v.confirmar() }

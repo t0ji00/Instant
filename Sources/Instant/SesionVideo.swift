@@ -86,7 +86,7 @@ final class SesionVideo {
                 do { try Entorno.taller.tirar(u, a: Entorno.papelera); Aviso.mostrar("Grabación en la Papelera", "trash") } catch { Entorno.taller.dejar(u); Aviso.mostrar("No se pudo descartar: \(error.localizedDescription)", "exclamationmark.circle.fill") }
                 alAcabar(nil); return
             }
-            do { let c = try await Archivador.guardarVideo(u); if let aviso { Aviso.mostrar(aviso, "exclamationmark.circle.fill") }; alAcabar(c) }
+            do { let c = try await Archivador.guardarVideo(u); alAcabar(c); if let aviso { Aviso.mostrar(aviso, "exclamationmark.circle.fill") } }
             catch { Entorno.taller.dejar(u); Aviso.mostrar("No se pudo terminar el vídeo, pero no se ha perdido: lo recuperaré al abrir \(Marca.nombre) otra vez.", "exclamationmark.circle.fill"); alAcabar(nil) }
         }
         acabando = t; await t.value

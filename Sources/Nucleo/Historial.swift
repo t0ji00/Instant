@@ -42,8 +42,16 @@ public final class Historial {
     private var lista: [Ficha] = []          // de la más nueva a la más antigua
     private var claves: [String: String] = [:]
     private var cargado = false
+    /// La última borrada y el texto que se terminó de leer después, por si se deshace.
+    private var borrada: String?, textoTarde: String?
     /// Tope en bytes; al pasarlo, las más antiguas van a la Papelera.
     public var limite: Int
+    /// Días que se conserva una captura; 0 es para siempre. Se mira al abrir y al guardar.
+    public var dias = 0
+    /// Las que están a la vista, fijadas o abiertas: no caducan mientras tanto.
+    private var protegidas: Set<String> = []
+    /// Se cambia en las pruebas.
+    public var reloj: () -> Date = { Date() }
     /// Los vídeos ocupan mucho más y llevan su propio tope: uno largo no debe echar las capturas.
     public var limiteVideos: Int { limite * 10 }
     public var alCambiar: (() -> Void)?
@@ -79,9 +87,10 @@ public final class Historial {
         for f in lista { claves[f.archivo] = Self.clave(f.texto + " " + f.archivo) }
     }
 
+    private func ponerMini(_ d: Data, _ f: Ficha) { try? d.write(to: miniatura(f), options: .atomic); Privado.archivo(miniatura(f)) }
     private func guardarFicha(_ f: Ficha) {
-        try? FileManager.default.createDirectory(at: indice, withIntermediateDirectories: true)
-        if let d = try? JSONEncoder().encode(f) { try? d.write(to: ficha(f.archivo), options: .atomic) }
+        try? Privado.carpeta(indice)
+        if let d = try? JSONEncoder().encode(f) { try? d.write(to: ficha(f.archivo), options: .atomic); Privado.archivo(ficha(f.archivo)) }
         claves[f.archivo] = Self.clave(f.texto + " " + f.archivo)
     }
 
@@ -91,10 +100,11 @@ public final class Historial {
         let mini = try Exportar.datos(Imagen.reducir(i.height > i.width * 2 ? (Imagen.recortar(i, CGRect(x: 0, y: 0, width: i.width, height: i.width * 2)) ?? i) : i, lado: 480), .png)
         let f = try cola.sync { () -> Ficha in
             cargar()
-            let u = try Exportar.escribir(d, en: carpeta, nombre: Exportar.nombre(fecha), ext: "png")
+            try Privado.carpeta(carpeta)
+            let u = try Exportar.escribir(d, en: carpeta, nombre: Exportar.nombre(fecha), ext: "png"); Privado.archivo(u)
             let f = Ficha(archivo: u.lastPathComponent, fecha: fecha, ancho: i.width, alto: i.height, bytes: d.count, modo: modo.rawValue, texto: "")
             guardarFicha(f)
-            try? mini.write(to: miniatura(f), options: .atomic)
+            ponerMini(mini, f)
             lista.insert(f, at: lista.firstIndex { $0.fecha <= fecha } ?? lista.count)
             podar(salvo: f.archivo)
             return f
@@ -109,10 +119,11 @@ public final class Historial {
         let mini = try Exportar.datos(Imagen.reducir(cartel, lado: 480), .png)
         let f = try cola.sync { () -> Ficha in
             cargar()
-            let u = try Exportar.mover(mp4, a: carpeta, nombre: Exportar.nombreVideo(fecha), ext: "mp4")
+            try Privado.carpeta(carpeta)
+            let u = try Exportar.mover(mp4, a: carpeta, nombre: Exportar.nombreVideo(fecha), ext: "mp4"); Privado.archivo(u)
             let f = Ficha(archivo: u.lastPathComponent, fecha: fecha, ancho: cartel.width, alto: cartel.height, bytes: (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0, modo: Modo.grabar.rawValue, texto: "", duracion: duracion)
             guardarFicha(f)
-            try? mini.write(to: miniatura(f), options: .atomic)
+            ponerMini(mini, f)
             lista.insert(f, at: lista.firstIndex { $0.fecha <= fecha } ?? lista.count)
             podar(salvo: f.archivo)
             return f
@@ -124,7 +135,7 @@ public final class Historial {
     public func ponerTexto(_ archivo: String, _ t: String) {
         cola.sync {
             cargar()
-            guard let i = lista.firstIndex(where: { $0.archivo == archivo }) else { return }
+            guard let i = lista.firstIndex(where: { $0.archivo == archivo }) else { if archivo == borrada { textoTarde = t }; return }
             lista[i].texto = t; guardarFicha(lista[i])
         }
         alCambiar?()
@@ -142,10 +153,13 @@ public final class Historial {
     public var ocupado: Int { ocupado(videos: false) }
     public func ocupado(videos: Bool) -> Int { cola.sync { cargar(); return lista.reduce(0) { $0 + ($1.esVideo == videos ? $1.bytes : 0) } } }
 
-    /// Devuelve dónde quedó en la Papelera, para poder deshacer.
+    /// Devuelve la ficha al día, con su texto, y dónde quedó en la Papelera, para poder deshacer.
     @discardableResult
-    public func borrar(_ f: Ficha) throws -> URL? {
-        let r = try cola.sync { cargar(); return try quitar(f) }
+    public func borrar(_ f: Ficha) throws -> (ficha: Ficha, papelera: URL?) {
+        let r = try cola.sync { () -> (Ficha, URL?) in
+            cargar(); let a = lista.first { $0.archivo == f.archivo } ?? f
+            let u = try quitar(f); borrada = f.archivo; textoTarde = nil; return (a, u)
+        }
         alCambiar?()
         return r
     }
@@ -156,8 +170,10 @@ public final class Historial {
             let d = url(f)
             guard !FileManager.default.fileExists(atPath: d.path) else { throw CocoaError(.fileWriteFileExists) }
             try FileManager.default.moveItem(at: u, to: d)
+            var f = f
+            if borrada == f.archivo { if let t = textoTarde { f.texto = t }; borrada = nil; textoTarde = nil }
             guardarFicha(f)
-            if let i = f.esVideo ? Video.cartel(d) : Exportar.leer(d), let m = try? Exportar.datos(Imagen.reducir(i, lado: 480), .png) { try? m.write(to: miniatura(f), options: .atomic) }
+            if let i = f.esVideo ? Video.cartel(d) : Exportar.leer(d), let m = try? Exportar.datos(Imagen.reducir(i, lado: 480), .png) { ponerMini(m, f) }
             lista.insert(f, at: lista.firstIndex { $0.fecha <= f.fecha } ?? lista.count)
         }
         alCambiar?()
@@ -172,11 +188,22 @@ public final class Historial {
         return r
     }
 
+    public func proteger(_ s: Set<String>) { cola.async { self.protegidas = s } }
+    /// Las que se irían a la Papelera con ese plazo.
+    public func caducadas(_ d: Int) -> [Ficha] { cola.sync { cargar(); return pasadas(d) } }
+    private func pasadas(_ d: Int) -> [Ficha] {
+        guard d > 0 else { return [] }
+        let corte = reloj().addingTimeInterval(-Double(d) * 86400)
+        return lista.filter { $0.fecha < corte && !protegidas.contains($0.archivo) }
+    }
+
     private func podar(salvo: String) {
+        for f in pasadas(dias) where f.archivo != salvo { _ = try? quitar(f) }
         for (videos, tope) in [(false, limite), (true, limiteVideos)] {
             var t = lista.reduce(0) { $0 + ($1.esVideo == videos ? $1.bytes : 0) }
             for f in lista.reversed() where t > tope && f.esVideo == videos && f.archivo != salvo { if (try? quitar(f)) != nil { t -= f.bytes } }
         }
     }
+    /// Retira lo que pasa del tamaño o del plazo.
     public func aplicarLimite() { cola.sync { cargar(); podar(salvo: "") }; alCambiar?() }
 }

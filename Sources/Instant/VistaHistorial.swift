@@ -98,8 +98,10 @@ private struct Tarjeta: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(alignment: .bottomLeading) { if let d = f.duracion { Duracion(s: d) } }
             .overlay(alignment: .bottomTrailing) {
-                if encima { HStack(spacing: 4) { boton("doc.on.doc", "Copiar", copiar); boton(f.esVideo ? "scissors" : "pencil", f.esVideo ? "Recortar" : "Editar", editar); boton("trash", "Llevar a la Papelera") { borrarConAviso(f) } }.padding(7).transition(.opacity) }
+                if encima { HStack(spacing: 4) { boton("doc.on.doc", "Copiar", copiar); boton(f.esVideo ? "scissors" : "pencil", f.esVideo ? "Recortar" : "Editar", editar)  }.padding(7).transition(.opacity) }
             }
+            // Lejos de las demás: así no se pulsa sin querer.
+            .overlay(alignment: .topTrailing) { if encima { BotonPapelera { borrarConAviso(f) }.padding(7).transition(.opacity) } }
             HStack(spacing: 6) {
                 Image(systemName: modo.simbolo).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.acento)
                 Text(Self.fecha.string(from: f.fecha)).letra(12).foregroundStyle(Color.tinta)
@@ -162,7 +164,7 @@ struct VistaAjustes: View {
             Desplazable { VStack(alignment: .leading, spacing: 14) {
                 grupo("Capturar") {
                     atajo(0, "Atajo principal"); atajo(1, "Segundo atajo")
-                    fila("Capturar al soltar el ratón", "Sin ajustar antes la zona") { Toggle("Capturar al soltar", isOn: $a.alSoltar).toggleStyle(Interruptor()) }
+                    fila("Capturar al soltar el ratón", a.alSoltar ? "Con Opción al soltar, la zona se queda para ajustarla" : "Se captura con el botón Capturar o Intro") { Toggle("Capturar al soltar", isOn: $a.alSoltar).toggleStyle(Interruptor()) }
                     fila("Mostrar la miniatura") { Toggle("Mostrar la miniatura", isOn: $a.miniatura).toggleStyle(Interruptor()) }
                 }
                 grupo("Grabar") {
@@ -177,6 +179,14 @@ struct VistaAjustes: View {
                 grupo("Historial") {
                     fila("Guardar historial", "Solo en este Mac. Incluye el texto de cada captura") { Toggle("Guardar historial", isOn: $a.historial).toggleStyle(Interruptor()) }
                     fila("Tamaño máximo", "Lo más antiguo va a la Papelera. Vídeos: 10 veces más") { Opciones(opciones: [(500, "500 MB"), (1000, "1 GB"), (5000, "5 GB")], valor: $a.limite) }
+                    fila("Días que se conservan", (a.plazo?.dias ?? a.caducidad) == 0 ? "Hasta llegar al tamaño máximo" : "Después van a la Papelera") { Opciones(opciones: Ajustes.plazos.map { ($0, $0 == 0 ? "Siempre" : "\($0)") }, valor: Binding(get: { a.plazo?.dias ?? a.caducidad }, set: { a.pedirCaducidad($0) })) }
+                    if let p = a.plazo {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.orange)
+                            Text((p.capturas == 1 ? "1 captura tiene" : "\(p.capturas) capturas tienen") + " más de \(p.dias) \(p.dias == 1 ? "día" : "días"). Irá\(p.capturas == 1 ? "" : "n") a la Papelera.").font(.system(size: 12.5)).foregroundStyle(Color.tinta).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 6); Pildora(titulo: "Cancelar") { a.rechazarPlazo() }; Pildora(titulo: "Aplicar", principal: true) { a.aceptarPlazo() }
+                        }.frame(minHeight: 46)
+                    }
                 }
                 grupo("Aspecto") {
                     fila("Tema") { Opciones(opciones: Apariencia.allCases.map { ($0, $0.titulo) }, valor: $a.apariencia) }

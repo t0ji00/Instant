@@ -132,7 +132,7 @@ struct VistaInicio: View {
 extension Modo {
     var explicacion: String {
         switch self {
-        case .area: "Arrastra para marcar la zona que quieres."
+        case .area: Ajustes.yo.alSoltar ? "Arrastra para marcar la zona. Se captura al soltar." : "Arrastra para marcar la zona y pulsa Capturar."
         case .ventana: "Haz clic en una ventana. Sale entera, aunque haya algo delante."
         case .pantalla: "Haz clic en la pantalla que quieres."
         case .larga: "Marca una zona y desplázate: se une todo en una imagen."
@@ -197,6 +197,15 @@ private struct SeccionCapturar: View {
                     .background(Capsule().fill(LinearGradient(colors: [.acento, .acento.opacity(0.86)], startPoint: .top, endPoint: .bottom)))
                     .overlay(Capsule().strokeBorder(Color(nsColor: Tema.bordeAlto).opacity(0.6), lineWidth: 0.75)).contentShape(Capsule())
             }.buttonStyle(Hundir()).help("Capturar ahora (⌘N)")
+            let admite = EstadoSeleccion.admite(a.tipo)
+            HStack(spacing: 9) {
+                Image(systemName: e.noGuardaCon(a.tipo) ? "eye.slash.fill" : "eye.slash").font(.system(size: 14, weight: .semibold)).foregroundStyle(e.noGuardaCon(a.tipo) ? Color.acento : .suave).frame(width: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("No guardar esta captura").letra(13, .medium).foregroundStyle(Color.tinta)
+                    Text(admite ? "Solo la próxima. Ni historial, ni carpeta, ni texto." : a.tipo == .grabar ? "Los vídeos sí se guardan: es solo para imágenes." : "\(a.tipo.titulo) no guarda nada.").font(.system(size: 11.5)).foregroundStyle(Color.suave)
+                }
+                Spacer(); Toggle("No guardar esta captura", isOn: Binding(get: { e.noGuardaCon(a.tipo) }, set: { e.privada = $0 })).toggleStyle(Interruptor()).disabled(!admite).opacity(admite ? 1 : 0.4)
+            }.padding(.horizontal, 8)
         }.padding(12).tarjeta(22)
     }
 

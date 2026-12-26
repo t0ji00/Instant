@@ -195,6 +195,7 @@ public final class Grabador: ReceptorVideo {
             audio[p] = (e, CintaAudio { [weak self] m in if let self, self.listo(e), !e.append(m) { self.romper() } })
         }
         guard escritor.startWriting() else { throw FalloVideo.escribir(escritor.error?.localizedDescription ?? "") }
+        Privado.archivo(u)
         escritor.startSession(atSourceTime: .zero)
     }
 

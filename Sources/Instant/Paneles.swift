@@ -22,9 +22,10 @@ enum Aviso {
     private static var panel: PanelFlotante?
     private static var cierre: DispatchWorkItem?
     static var ultimo = ""
+    static var ultimaAccion: (() -> Void)?
 
     static func mostrar(_ s: String, _ simbolo: String = "checkmark.circle.fill", muestra: NSColor? = nil, accion: (String, () -> Void)? = nil) {
-        ultimo = s
+        ultimo = s; ultimaAccion = accion?.1
         guard !Entorno.captura else { return }
         panel?.orderOut(nil); cierre?.cancel()
         let v = NSHostingView(rootView: VistaAviso(texto: s, simbolo: simbolo, muestra: muestra, accion: accion.map { a in (a.0, { quitar(); a.1() }) }))
@@ -32,7 +33,7 @@ enum Aviso {
         let p = PanelFlotante(NSRect(x: z.midX - t.width / 2, y: z.minY + 60, width: t.width, height: t.height), nivel: .statusBar)
         p.contentView = v; p.ignoresMouseEvents = accion == nil; panel = p; p.mostrar()
         let c = DispatchWorkItem { quitar() }; cierre = c
-        DispatchQueue.main.asyncAfter(deadline: .now() + (accion == nil ? 2 : 6), execute: c)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (accion == nil ? 2 : 8), execute: c)
     }
     private static func quitar() {
         guard let p = panel else { return }
@@ -112,8 +113,9 @@ final class ModeloTexto: ObservableObject {
     @Published private(set) var nota: String?
     private(set) var provisional: Bool
     private let original: String
-    init(_ t: String, provisional: Bool = false) {
-        texto = t; original = t; self.provisional = provisional
+    let privado: Bool
+    init(_ t: String, provisional: Bool = false, privado p: Bool = false) {
+        privado = p; texto = t; original = t; self.provisional = provisional
         if provisional { nota = "Lectura rápida: puede tener alguna errata. Estoy preparando la precisa, solo pasa la primera vez." }
     }
     func mejorar(_ t: String) {
@@ -142,10 +144,10 @@ struct VistaTexto: View {
                     Text(c.valor).font(.system(size: 12.5)).foregroundStyle(Color.tinta).lineLimit(2).textSelection(.enabled)
                     Spacer(minLength: 4)
                     if let u = URL(string: c.valor), ["http", "https"].contains(u.scheme?.lowercased() ?? "") { Pildora(titulo: "Abrir") { if !Entorno.demo { NSWorkspace.shared.open(u) } } }
-                    Pildora(titulo: "Copiar") { Entorno.portapapeles.poner(c.valor); Aviso.mostrar("Código copiado") }
+                    Pildora(titulo: "Copiar") { Entorno.portapapeles.poner(c.valor, oculto: m.privado); Aviso.mostrar("Código copiado") }
                 }.padding(10).background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.relleno))
             }
-            if !m.texto.isEmpty { HStack { Spacer(); Pildora(titulo: "Copiar texto", simbolo: "doc.on.doc", principal: true) { Entorno.portapapeles.poner(m.texto); Aviso.mostrar("Texto copiado"); cerrar() } } }
+            if !m.texto.isEmpty { HStack { Spacer(); Pildora(titulo: "Copiar texto", simbolo: "doc.on.doc", principal: true) { Entorno.portapapeles.poner(m.texto, oculto: m.privado); Aviso.mostrar("Texto copiado"); cerrar() } } }
         }
         .padding(18).frame(width: 420).cristal(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }

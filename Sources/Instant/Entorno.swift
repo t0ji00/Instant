@@ -7,24 +7,33 @@ enum Marca {
 }
 
 protocol Portapapeles {
-    func poner(_ i: CGImage, escala: CGFloat)
-    func poner(_ s: String)
+    /// `oculto`: que los gestores de portapapeles no lo guarden y que no pase a otros aparatos.
+    func poner(_ i: CGImage, escala: CGFloat, oculto: Bool)
+    func poner(_ s: String, oculto: Bool)
     func poner(archivo: URL)
 }
+extension Portapapeles {
+    func poner(_ i: CGImage, escala: CGFloat) { poner(i, escala: escala, oculto: false) }
+    func poner(_ s: String) { poner(s, oculto: false) }
+}
 struct PortapapelesSistema: Portapapeles {
-    func poner(_ i: CGImage, escala: CGFloat) {
+    /// Acuerdo de nspasteboard.org: los gestores que lo siguen no guardan lo que lleva esta marca.
+    static let marca = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+    var p = NSPasteboard.general
+    private func vaciar(_ oculto: Bool) { if oculto { p.prepareForNewContents(with: .currentHostOnly); p.setData(Data(), forType: Self.marca) } else { p.clearContents() } }
+    func poner(_ i: CGImage, escala: CGFloat, oculto: Bool) {
         guard let d = try? Exportar.datos(i, .png, escala: escala) else { return }
-        let p = NSPasteboard.general; p.clearContents(); p.setData(d, forType: .png)
+        vaciar(oculto); p.setData(d, forType: .png)
     }
-    func poner(_ s: String) { let p = NSPasteboard.general; p.clearContents(); p.setString(s, forType: .string) }
-    func poner(archivo u: URL) { let p = NSPasteboard.general; p.clearContents(); p.writeObjects([u as NSURL]) }
+    func poner(_ s: String, oculto: Bool) { vaciar(oculto); p.setString(s, forType: .string) }
+    func poner(archivo u: URL) { p.clearContents(); p.writeObjects([u as NSURL]) }
 }
 /// El de las pruebas: el portapapeles real no se toca.
 final class PortapapelesFalso: Portapapeles {
-    var imagen: CGImage?, texto: String?, archivo: URL?
-    func poner(_ i: CGImage, escala: CGFloat) { imagen = i }
-    func poner(_ s: String) { texto = s }
-    func poner(archivo u: URL) { archivo = u }
+    var imagen: CGImage?, texto: String?, archivo: URL?, oculto = false
+    func poner(_ i: CGImage, escala: CGFloat, oculto o: Bool) { imagen = i; oculto = o }
+    func poner(_ s: String, oculto o: Bool) { texto = s; oculto = o }
+    func poner(archivo u: URL) { archivo = u; oculto = false }
 }
 
 final class AlmacenEnMemoria: UserDefaults {
@@ -47,12 +56,17 @@ enum Entorno {
     static var fuenteVideo: () -> FuenteVideo = { FuenteVideoReal() }
     static var camara: () -> FuenteCamara = { CamaraReal() }
 
-    private static let datos: URL = raiz ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(Marca.nombre)
+    static let datos: URL = { let d = carpetaDatos; try? Privado.carpeta(d); return d }()
+    /// Corrige los permisos de lo guardado por versiones anteriores. Solo mira nombres y permisos.
+    static func cerrarDatos() { Privado.cerrar(datos) }
+    private static let carpetaDatos: URL = raiz ?? Privado.sinIndice(Marca.nombre, en: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
     static let papelera: Papelera = raiz.map { PapeleraDeCarpeta($0.appendingPathComponent("Papelera")) } ?? PapeleraSistema()
     /// Grabaciones en curso, o a medias si la app se cerró de golpe.
     static let taller = Taller(datos.appendingPathComponent("Grabando"))
+    private(set) static var historialListo = false
     static let historial: Historial = {
-        return Historial(datos.appendingPathComponent("Historial"), papelera: papelera, limite: Ajustes.yo.limite * 1_000_000)
+        let h = Historial(datos.appendingPathComponent("Historial"), papelera: papelera, limite: Ajustes.yo.limite * 1_000_000)
+        h.dias = Ajustes.yo.caducidad; historialListo = true; return h
     }()
 
     /// Archivos de paso para arrastrar y compartir. Se vacía al abrir y al salir.
@@ -74,7 +88,7 @@ final class Ajustes: ObservableObject {
     @Published var apariencia = Apariencia(rawValue: leer("apariencia", "")) ?? .sistema { didSet { guardar("apariencia", apariencia.rawValue); aplicar() } }
     @Published var acento = UInt32(leer("acento", 0x8B5CF0)) { didSet { guardar("acento", Int(acento)) } }
     @Published var formato = Formato(rawValue: leer("formato", "")) ?? .png { didSet { guardar("formato", formato.rawValue) } }
-    @Published var alSoltar = leer("alSoltar", false) { didSet { guardar("alSoltar", alSoltar) } }
+    @Published var alSoltar = leer("alSoltar", true) { didSet { guardar("alSoltar", alSoltar) } }
     @Published var miniatura = leer("miniatura", true) { didSet { guardar("miniatura", miniatura) } }
     @Published var guardarSolo = leer("guardarSolo", false) { didSet { guardar("guardarSolo", guardarSolo) } }
     @Published var historial = leer("historial", true) { didSet { guardar("historial", historial) } }
@@ -89,6 +103,23 @@ final class Ajustes: ObservableObject {
     var opcionesVideo: OpcionesVideo { var o = OpcionesVideo(); o.sonido = vSonido; o.microfono = vMicrofono; o.camara = vCamara; o.clics = vClics; o.teclas = vTeclas; o.fps = vFps; o.codec = vCodec; return o }
     /// En MB.
     @Published var limite = leer("limite", 1000) { didSet { guardar("limite", limite); Entorno.historial.limite = limite * 1_000_000; let h = Entorno.historial; DispatchQueue.global(qos: .utility).async { h.aplicarLimite() } } }
+    /// Días que se conservan las capturas; 0 es para siempre.
+    static let plazos = [0, 1, 7, 30, 90]
+    @Published private(set) var caducidad = { let d = leer("caducidad", 0); return plazos.contains(d) ? d : 0 }() { didSet { guardar("caducidad", caducidad) } }
+    /// Plazo elegido que espera confirmación, y cuántas capturas se irían.
+    struct Plazo: Equatable { let dias: Int, capturas: Int }
+    @Published private(set) var plazo: Plazo?
+    private let colaPlazo = DispatchQueue(label: "plazo", qos: .userInitiated)
+    /// Si con ese plazo se va algo, antes se pregunta.
+    func pedirCaducidad(_ d: Int) {
+        plazo = nil; let h = Entorno.historial
+        if d == caducidad { return }
+        if d == 0 { ponerCaducidad(0); return }
+        colaPlazo.async { let n = h.caducadas(d).count; DispatchQueue.main.async { if n == 0 { self.ponerCaducidad(d) } else { self.plazo = Plazo(dias: d, capturas: n) } } }
+    }
+    func aceptarPlazo() { if let p = plazo { plazo = nil; ponerCaducidad(p.dias) } }
+    func rechazarPlazo() { plazo = nil }
+    private func ponerCaducidad(_ d: Int) { caducidad = d; let h = Entorno.historial; h.dias = d; if d > 0 { colaPlazo.async { h.aplicarLimite() } } }
     /// Último tipo elegido: lo usan el botón Capturar y el atajo.
     @Published var tipo = Modo(rawValue: leer("tipo", "")) ?? .area { didSet { guardar("tipo", tipo.rawValue) } }
     /// Segundos del botón Programar y el último valor escrito a mano.

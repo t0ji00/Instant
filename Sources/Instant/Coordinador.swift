@@ -5,16 +5,25 @@ import SwiftUI
 /// Una captura recién hecha y lo que se sabe de ella.
 final class Captura: ObservableObject, Identifiable {
     let id = UUID(), imagen: CGImage, modo: Modo, escala: CGFloat, fecha = Date()
-    @Published var ficha: Ficha?
+    @Published var ficha: Ficha? { didSet { protegerVisibles() } }
+    /// Hecha con «No guardar esta captura»: ni historial, ni carpeta, ni lectura del texto.
+    let privada: Bool
     /// Si es un vídeo, su archivo y sus segundos; `imagen` es entonces un fotograma.
     let video: URL?, duracion: Double
+    /// Se está guardando en el historial, y qué hacer cuando acabe.
+    var archivando = false, alArchivar: ((Ficha) -> Void)?
     private var archivo: URL?
-    init(_ i: CGImage, modo m: Modo, escala e: CGFloat, ficha f: Ficha? = nil, video v: URL? = nil, duracion d: Double = 0) { imagen = i; modo = m; escala = e; video = v; duracion = d; ficha = f }
+    static var vidaPrivada = 120.0
+    init(_ i: CGImage, modo m: Modo, escala e: CGFloat, ficha f: Ficha? = nil, video v: URL? = nil, duracion d: Double = 0, privada q: Bool = false) { privada = q; imagen = i; modo = m; escala = e; video = v; duracion = d; ficha = f }
     /// Archivo temporal para arrastrar o compartir.
     func paraArrastrar() -> URL? {
         if let v = video { return FileManager.default.fileExists(atPath: v.path) ? v : nil }
         if let a = archivo, FileManager.default.fileExists(atPath: a.path) { return a }
-        archivo = try? Exportar.escribir(Exportar.datos(imagen, .png, escala: escala), en: Entorno.paso, nombre: Exportar.nombre(fecha), ext: "png")
+        let d = privada ? Entorno.paso.appendingPathComponent("privado") : Entorno.paso
+        try? Privado.carpeta(Entorno.paso); try? Privado.carpeta(d)
+        archivo = try? Exportar.escribir(Exportar.datos(imagen, .png, escala: escala), en: d, nombre: Exportar.nombre(fecha), ext: "png")
+        // Quien la recibe hace su propia copia; la nuestra no se queda.
+        if privada, let a = archivo { DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.vidaPrivada) { try? FileManager.default.removeItem(at: a) } }
         return archivo
     }
 }
@@ -35,7 +44,12 @@ final class Coordinador {
     /// Para las pruebas: recibe lo capturado además del recorrido normal.
     var alRecibir: ((Captura) -> Void)?
 
-    func empezar(_ m: Modo, espera: Int? = nil, proponerUltima: Bool = false) {
+    /// Lo pide otra app o una web con instant://. Solo enseña la selección: no cambia una que ya esté abierta ni aprovecha un clic que iba a otro sitio.
+    func empezarDesdeFuera(_ m: Modo, espera: Int? = nil, proponerUltima: Bool = false) {
+        guard ventanas.isEmpty, !preparando else { return }
+        estado.objetivo = .area; empezar(m, espera: espera, proponerUltima: proponerUltima, deFuera: true)
+    }
+    func empezar(_ m: Modo, espera: Int? = nil, proponerUltima: Bool = false, deFuera: Bool = false) {
         if !ventanas.isEmpty { ventanas.forEach { $0.vista.cambiar(m) }; return }
         // Nunca en silencio: si no se puede empezar, se dice por qué.
         if cuenta.activa { Aviso.mostrar("Ya hay una captura programada. Esc la cancela.", "timer"); return }
@@ -45,7 +59,7 @@ final class Coordinador {
         guard Entorno.fuente.permitida else { pedirPermiso(); return }
         // Color y Medir miran una imagen congelada: primero la cuenta y después se congela.
         if let e = espera, e > 0, m == .color || m == .medir {
-            apartar(); esperar(e, nil, m.titulo) { [weak self] in self?.empezar(m) }; return
+            apartar(); esperar(e, nil, m.titulo) { [weak self] in self?.empezar(m, deFuera: deFuera) }; return
         }
         preparando = true
         estado.modo = m; estado.ocupado = false; estado.espera = espera ?? 0; estado.verTiempos = false
@@ -59,18 +73,19 @@ final class Coordinador {
                 let ps = try await f.pantallas()
                 var fotos: [(PantallaInfo, CGImage)] = []
                 for p in ps { fotos.append((p, try await f.pantalla(p))) }
-                abrir(fotos, (try? await vs) ?? [], proponerUltima: proponerUltima)
+                abrir(fotos, (try? await vs) ?? [], proponerUltima: proponerUltima, deFuera: deFuera)
             } catch { fallo(error) }
         }
     }
 
-    func abrir(_ fotos: [(PantallaInfo, CGImage)], _ vs: [VentanaInfo], proponerUltima: Bool = false) {
+    func abrir(_ fotos: [(PantallaInfo, CGImage)], _ vs: [VentanaInfo], proponerUltima: Bool = false, deFuera: Bool = false) {
         let u = Ajustes.yo.ultima
         estado.hayUltima = u.map { u in fotos.contains { $0.0.id == u.0 } } ?? false
         for (p, i) in fotos {
             let v = VistaSeleccion(p, i, ventanas: vs, estado: estado)
             v.alElegir = { [weak self, weak v] e in guard let self, let v else { return }; self.elegido(e, v) }
             v.alRepetir = { [weak self] in self?.repetir() }
+            if deFuera { v.sordaHasta = ProcessInfo.processInfo.systemUptime + 0.7 }
             v.alPedir = { [weak self] p in self?.pedir(p) }
             if proponerUltima, let u, u.0 == p.id { v.proponer(u.1) }
             let marco = NSScreen.screens.first { $0.numero == p.id }?.frame ?? NSRect(x: -9000, y: -9000, width: p.marco.width, height: p.marco.height)
@@ -154,7 +169,8 @@ final class Coordinador {
     }
     func recibirVideo(_ c: Captura) {
         if Ajustes.yo.guardarSolo, c.ficha != nil { Self.guardar(c) { _ in } }
-        if Ajustes.yo.miniatura { Miniaturas.yo.anadir(c) } else { Aviso.mostrar(c.ficha == nil ? "Vídeo guardado en \(Ajustes.yo.carpeta.lastPathComponent)" : "Vídeo en el historial") }
+        if Ajustes.yo.miniatura { Miniaturas.yo.anadir(c) }
+        Aviso.mostrar(c.ficha == nil ? "Vídeo guardado en «\(Ajustes.yo.carpeta.lastPathComponent)»" : "Vídeo guardado en el historial")
         alRecibir?(c)
     }
     /// Copia un vídeo a la carpeta elegida.
@@ -186,7 +202,7 @@ final class Coordinador {
     private func anotar(_ p: PantallaInfo, _ z: CGRect) { Ajustes.yo.ultima = (p.id, z) }
     private func esperar(_ s: Int, _ p: PantallaInfo?, _ que: String, _ f: @escaping () -> Void) {
         if s == 0 { f(); return }
-        cuenta.empezar(s, que: que, en: NSScreen.screens.first { $0.numero == p?.id }) { [weak self] si in
+        cuenta.empezar(s, que: que + (estado.noGuarda ? " · sin guardar" : ""), en: NSScreen.screens.first { $0.numero == p?.id }) { [weak self] si in
             if si { App.apartarInicio(); f() } else { Aviso.mostrar("Captura cancelada", "xmark.circle.fill"); self?.volver() }
         }
     }
@@ -203,19 +219,44 @@ final class Coordinador {
 
     func recibir(_ i: CGImage, _ m: Modo, _ escala: CGFloat) {
         hecho()
-        let c = Captura(i, modo: m, escala: escala)
-        if Ajustes.yo.historial { Archivador.guardar(c) }
-        if Ajustes.yo.guardarSolo { Self.guardar(i, escala: escala) { Aviso.mostrar("Guardada en \($0.deletingLastPathComponent().lastPathComponent)") } }
+        let privada = estado.privada; estado.privada = false
+        let c = Captura(i, modo: m, escala: escala, privada: privada)
+        if privada {
+            Aviso.mostrar("Sin guardar. Cópiala o guárdala desde la miniatura.", "eye.slash.fill")
+            Miniaturas.yo.anadir(c); alRecibir?(c); return
+        }
+        let enHistorial = Ajustes.yo.historial, enCarpeta = Ajustes.yo.guardarSolo, carpeta = Ajustes.yo.carpeta.lastPathComponent
+        // Se dice lo que ha pasado de verdad, cuando ya ha pasado.
+        var a: Bool?, b: Bool?
+        func contar() {
+            guard enHistorial == (a != nil), enCarpeta == (b != nil), c.alArchivar == nil else { return }
+            let t = Self.resumen(historial: a, carpeta: b, carpeta); Aviso.mostrar(t.0, t.1 ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+        }
+        if enHistorial { Archivador.guardar(c, guardada: { a = $0; contar() }) }
+        if enCarpeta { Self.guardar(i, escala: escala, mal: { _ in b = false; contar() }) { _ in b = true; contar() } }
+        if !enHistorial, !enCarpeta { contar() }
         // Sin historial la miniatura es la única copia: se muestra siempre.
-        if Ajustes.yo.miniatura || !Ajustes.yo.historial { Miniaturas.yo.anadir(c) } else { Aviso.mostrar("Captura en el historial") }
+        if Ajustes.yo.miniatura || !enHistorial { Miniaturas.yo.anadir(c) }
         alRecibir?(c)
     }
 
-    nonisolated static func guardar(_ i: CGImage, escala: CGFloat, formato: Formato = Ajustes.yo.formato, _ fin: @escaping (URL) -> Void) {
+    /// Qué decir tras capturar, y si todo fue bien. nil: no tocaba guardar ahí.
+    nonisolated static func resumen(historial a: Bool?, carpeta b: Bool?, _ n: String) -> (String, Bool) {
+        switch (a, b) {
+        case (nil, nil): ("Capturada, sin guardar. Elige qué hacer en la miniatura.", true)
+        case (true, nil): ("Guardada en el historial", true)
+        case (nil, true): ("Guardada en «\(n)»", true)
+        case (true, true): ("Guardada en el historial y en «\(n)»", true)
+        case (true, false): ("Guardada en el historial, pero no en «\(n)»", false)
+        case (false, true): ("Guardada en «\(n)», pero no en el historial", false)
+        default: ("No se pudo guardar. Guárdala desde la miniatura.", false)
+        }
+    }
+    nonisolated static func guardar(_ i: CGImage, escala: CGFloat, formato: Formato = Ajustes.yo.formato, mal: ((Error) -> Void)? = nil, _ fin: @escaping (URL) -> Void) {
         let c = Ajustes.yo.carpeta
         DispatchQueue.global(qos: .userInitiated).async {
             do { let u = try Exportar.escribir(Exportar.datos(i, formato, escala: escala), en: c, nombre: Exportar.nombre(), ext: formato.rawValue); DispatchQueue.main.async { fin(u) } }
-            catch { DispatchQueue.main.async { Aviso.mostrar("No se pudo guardar: \(error.localizedDescription)", "exclamationmark.circle.fill") } }
+            catch { DispatchQueue.main.async { if let mal { mal(error) } else { Aviso.mostrar("No se pudo guardar: \(error.localizedDescription)", "exclamationmark.circle.fill") } } }
         }
     }
 
@@ -223,9 +264,9 @@ final class Coordinador {
     /// Se cambian en las pruebas.
     var lecturaPrecisa: @Sendable (CGImage) throws -> [Linea] = { try Lector.lineas($0) }
     var paciencia = 1.5
-    private var lectura = 0
+    private var lectura = 0, textoPrivado = false
     func leer(_ i: CGImage) {
-        hecho()
+        hecho(); textoPrivado = estado.privada; estado.privada = false
         Aviso.mostrar("Leyendo el texto…", "text.viewfinder")
         lectura += 1; let n = lectura, precisa = lecturaPrecisa, espera = paciencia
         let fina = Task.detached(priority: .userInitiated) { ((try? precisa(i)) ?? [], (try? Lector.codigos(i)) ?? []) }
@@ -247,7 +288,7 @@ final class Coordinador {
     func mostrarTexto(_ t: String, _ c: [Codigo], provisional: Bool = false) {
         textoLeido = (t, c)
         panelTexto?.orderOut(nil)
-        let m = ModeloTexto(t, provisional: provisional); modeloTexto = m
+        let m = ModeloTexto(t, provisional: provisional, privado: textoPrivado); modeloTexto = m
         panelTexto = centrar(VistaTexto(m: m, codigos: c) { [weak self] in self?.panelTexto?.orderOut(nil); self?.panelTexto = nil })
     }
     /// Falta el permiso de pantalla. La primera vez lo pide macOS; después ya no pregunta, y se guía a la persona.
@@ -295,6 +336,7 @@ enum Archivador {
     /// Al abrir la app: termina lo que quedó a medias.
     static func recuperar() async -> Int {
         let t = Entorno.taller; var n = 0
+        for u in t.descartadas() { _ = try? Entorno.papelera.tirar(u) }
         for u in await Task.detached(operation: { t.huerfanas() }).value {
             do { _ = try await guardarVideo(u); n += 1 }
             catch { if await Task.detached(operation: { t.legible(u) }).value { t.dejar(u) } else { do { try t.tirar(u, a: Entorno.papelera) } catch { t.dejar(u) } } }
@@ -302,15 +344,15 @@ enum Archivador {
         return n
     }
     private static let cola = DispatchQueue(label: "archivador", qos: .utility)
-    static func guardar(_ c: Captura, _ fin: (() -> Void)? = nil) {
-        let h = Entorno.historial
+    static func guardar(_ c: Captura, guardada: ((Bool) -> Void)? = nil, _ fin: (() -> Void)? = nil) {
+        let h = Entorno.historial; c.archivando = true
         cola.async {
             do {
                 let f = try h.anadir(c.imagen, modo: c.modo, fecha: c.fecha, escala: c.escala)
-                DispatchQueue.main.async { c.ficha = f }
+                DispatchQueue.main.async { c.ficha = f; c.archivando = false; guardada?(true); c.alArchivar?(f); c.alArchivar = nil }
                 let t = Lector.texto((try? Lector.lineas(c.imagen)) ?? []), q = ((try? Lector.codigos(c.imagen)) ?? []).map(\.valor)
                 h.ponerTexto(f.archivo, ([t] + q).filter { !$0.isEmpty }.joined(separator: "\n"))
-            } catch { DispatchQueue.main.async { Aviso.mostrar("No se pudo guardar en el historial: \(error.localizedDescription)", "exclamationmark.circle.fill") } }
+            } catch { DispatchQueue.main.async { c.archivando = false; c.alArchivar = nil; if let guardada { guardada(false) } else { Aviso.mostrar("No se pudo guardar en el historial: \(error.localizedDescription)", "exclamationmark.circle.fill") } } }
             if let fin { DispatchQueue.main.async(execute: fin) }
         }
     }

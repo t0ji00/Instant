@@ -35,6 +35,7 @@ enum Autoprueba {
     static func hacer() async -> Int32 {
         let c = Coordinador.yo, fuente = Entorno.fuente as! FuenteDemo, foto = fuente.escritorio, pp = Entorno.portapapeles as! PortapapelesFalso, h = Entorno.historial, aj = Ajustes.yo
         let portapapelesReal = NSPasteboard.general.changeCount
+        comprobar(aj.alSoltar, "de fábrica, Área captura al soltar"); aj.alSoltar = false
         var ultima: Captura?
         c.alRecibir = { ultima = $0 }
         func recibida() async -> Captura? { _ = await hasta { ultima != nil }; defer { ultima = nil }; return ultima }
@@ -62,7 +63,84 @@ enum Autoprueba {
             arrastrar(w, P(900, 100), P(901, 101)); comprobar(w.zona == nil && w.acciones.isHidden, "un clic suelto la quita")
             arrastrar(w, P(100, 100), P(300, 180)); raton(w, .leftMouseDown, P(200, 140), clics: 2); comprobar(await recibida()?.imagen.width == 400, "doble clic captura")
         }
+        await caso("Área: capturar al soltar") {
+            aj.alSoltar = true; defer { aj.alSoltar = false }
+            guard let v = await abrir() else { return }; comprobar(v.barra.rootView.pista?.contains("al soltar") == true, "se explica en pantalla")
+            for q in [P(400, 300), P(403, 302), P(406, 305)] { arrastrar(v, P(400, 300), q); comprobar(v.zona == nil && !c.ventanas.isEmpty && ultima == nil, "un clic o un temblor no captura") }
+            arrastrar(v, P(200, 200), P(500, 400), .option); comprobar(v.zona != nil && !c.ventanas.isEmpty && !v.acciones.isHidden && ultima == nil, "con Opción la zona se queda"); v.limpiar()
+            // Opción a mitad de camino no debe mover lo marcado.
+            raton(v, .leftMouseDown, P(200, 200)); raton(v, .leftMouseDragged, P(400, 300)); raton(v, .leftMouseDragged, P(500, 400), .option); raton(v, .leftMouseUp, P(500, 400), .option)
+            comprobar(v.zona == CGRect(x: 200, y: 200, width: 300, height: 200) && ultima == nil, "la zona es la marcada", "\(String(describing: v.zona))")
+            arrastrar(v, P(500, 400), P(520, 410)); comprobar(v.zona?.width == 320 && ultima == nil, "ajustar un tirador no captura"); tecla(v, 36, "\r"); comprobar(await recibida()?.imagen.width == 640, "Intro la captura")
+            guard let w = await abrir() else { return }; arrastrar(w, P(200, 200), P(500, 400)); let r = await recibida(); comprobar(iguales(r?.imagen, trozo(CGRect(x: 200, y: 200, width: 300, height: 200))) && c.ventanas.isEmpty, "sin Opción captura al soltar, y es esa zona")
+            c.empezar(.area, espera: 1); _ = await hasta { !c.ventanas.isEmpty }; if let v = c.ventanas.first?.vista { comprobar(v.barra.rootView.pista?.contains("cuenta de 1 s") == true, "Programar lo explica"); arrastrar(v, P(200, 200), P(300, 300)) }
+            comprobar(c.cuenta.activa && ultima == nil, "Programar: al soltar empieza la cuenta"); comprobar(await recibida()?.imagen.width == 200, "y al acabar captura")
+            for m in [Modo.larga, .medir, .grabar] { guard let v = await abrir(m) else { return }; arrastrar(v, P(200, 200), P(500, 400)); comprobar(!c.ventanas.isEmpty && v.zona != nil && ultima == nil, "\(m.titulo) no empieza sola"); c.cerrar() }
+        }
+        await caso("Papelera y Deshacer: vuelven la imagen, el texto y el sitio") {
+            let i = trozo(CGRect(x: 120, y: 110, width: 640, height: 520))!, k = Captura(i, modo: .area, escala: 2); var listo = false; Archivador.guardar(k) { listo = true }; _ = await hasta(100) { listo && k.ficha != nil }
+            let g = Captura(trozo(CGRect(x: 0, y: 0, width: 50, height: 50))!, modo: .area, escala: 2); listo = false; Archivador.guardar(g) { listo = true }; _ = await hasta(100) { listo }
+            // La miniatura guarda la ficha de antes de leer el texto: Deshacer tiene que usar la de después.
+            let lista = h.buscar(), a = Miniaturas.yo.acciones(k); comprobar(lista.contains { $0.archivo == k.ficha!.archivo && $0.texto.contains("Lucía") } && k.ficha?.texto == "", "leída después de guardar")
+            a.borrar(); comprobar(!h.buscar().contains { $0.archivo == k.ficha!.archivo } && !FileManager.default.fileExists(atPath: h.url(k.ficha!).path), "borrada"); Aviso.ultimaAccion?()
+            comprobar(h.buscar() == lista, "la lista queda idéntica, con su texto y en su sitio"); comprobar(iguales(Exportar.leer(h.url(k.ficha!)), i) && Aviso.ultimo == "Captura recuperada", "la imagen, píxel a píxel")
+            // Borrar antes de que termine de guardarse.
+            let n = h.buscar().count, q = Captura(i, modo: .area, escala: 2); listo = false; Archivador.guardar(q) { listo = true }; Miniaturas.yo.acciones(q).borrar(); _ = await hasta(100) { listo }
+            comprobar(h.buscar().count == n && Aviso.ultimo == "Captura en la Papelera", "borrar muy rápido también borra", "\(h.buscar().count) \(Aviso.ultimo)"); Aviso.ultimaAccion?(); comprobar(h.buscar().first?.texto.contains("Lucía") == true, "y Deshacer trae el texto que se leyó mientras"); h.buscar().prefix(3).forEach { _ = try? h.borrar($0) }
+        }
+        await caso("Tras capturar se dice lo que ha pasado") {
+            comprobar(Coordinador.resumen(historial: true, carpeta: nil, "F").0 == "Guardada en el historial" && !Coordinador.resumen(historial: false, carpeta: nil, "F").1 && !Coordinador.resumen(historial: true, carpeta: false, "F").1, "resumen")
+            c.repetir(); _ = await recibida(); comprobar(await hasta { Aviso.ultimo == "Guardada en el historial" }, "en el historial", Aviso.ultimo)
+            aj.guardarSolo = true; c.repetir(); _ = await recibida(); comprobar(await hasta { Aviso.ultimo.hasPrefix("Guardada en el historial y en «") }, "y en la carpeta", Aviso.ultimo)
+            let g = aj.carpeta, q = g.appendingPathExtension("aparte"); try? FileManager.default.moveItem(at: g, to: q); try? Data().write(to: g); c.repetir(); _ = await recibida(); comprobar(await hasta { Aviso.ultimo.contains("pero no en «") }, "si la carpeta falla, lo dice", Aviso.ultimo); try? FileManager.default.removeItem(at: g); try? FileManager.default.moveItem(at: q, to: g); aj.guardarSolo = false
+            aj.historial = false; c.repetir(); _ = await recibida(); comprobar(await hasta { Aviso.ultimo.hasPrefix("Capturada, sin guardar") }, "sin historial no presume", Aviso.ultimo); aj.historial = true
+            if let k = Miniaturas.yo.lista.last?.0 { Miniaturas.yo.acciones(k).copiar(); comprobar(Aviso.ultimo == "Copiada" && pp.imagen === k.imagen, "Copiada solo si se copia") }
+        }
+        await caso("No guardar esta captura: no queda nada en el disco") {
+            func disco() -> [String: Int] { var r: [String: Int] = [:]; for case let u as URL in FileManager.default.enumerator(at: Entorno.raiz!, includingPropertiesForKeys: [.fileSizeKey])! where !u.hasDirectoryPath { r[u.path] = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1 }; return r }
+            aj.guardarSolo = true; defer { aj.guardarSolo = false }
+            _ = await hasta(3) { false }; let antes = disco(), n = h.buscar().count; comprobar(!c.estado.privada, "de fábrica, apagada")
+            c.estado.privada = true; guard let v = await abrir() else { return }; comprobar(v.barra.rootView.pista?.contains("No se guarda") == true, "se avisa en la barra")
+            c.cerrar(); comprobar(c.estado.privada, "cancelar la deja puesta"); guard let v = await abrir() else { return }; arrastrar(v, P(120, 110), P(760, 630)); tecla(v, 36, "\r")
+            guard let k = await recibida() else { comprobar(false, "llega"); return }
+            comprobar(k.privada && !c.estado.privada && Aviso.ultimo.hasPrefix("Sin guardar"), "solo vale para una", Aviso.ultimo)
+            _ = await hasta(2.5) { false }; comprobar(disco() == antes && h.buscar().count == n && k.ficha == nil, "ni imagen, ni texto, ni miniatura", "\(Set(disco().keys).subtracting(antes.keys))")
+            Miniaturas.yo.acciones(k).copiar(); comprobar(pp.imagen === k.imagen && pp.oculto, "copiada como oculta"); comprobar(disco() == antes, "copiar no escribe")
+            let e = VentanaEditor.abrir(k); e.m.cambiar { $0.anotaciones.append(Anotacion(.rectangulo, a: P(10, 10), b: P(90, 90), color: 0xFF0000, grosor: 4)) }; e.copiar(nil); comprobar(pp.oculto, "el editor también la oculta"); _ = await hasta(1.5) { false }; comprobar(disco() == antes, "editarla no deja copia", "\(Set(disco().keys).subtracting(antes.keys))"); e.ventana.close()
+            Captura.vidaPrivada = 0.5; let u = k.paraArrastrar(); comprobar(u.map { FileManager.default.fileExists(atPath: $0.path) } == true, "al arrastrarla hay un archivo de paso"); comprobar(await hasta(5) { disco() == antes }, "que se quita solo"); Captura.vidaPrivada = 120
+            Miniaturas.yo.anadir(k); Miniaturas.yo.acciones(k).borrar(); comprobar(Aviso.ultimo == "Captura descartada" && disco() == antes, "descartarla tampoco escribe"); 
+            c.estado.privada = true; c.leer(k.imagen); comprobar(await hasta { c.textoLeido != nil && c.modeloTexto?.privado == true }, "el texto leído también va oculto"); comprobar(!c.estado.privada, "y la gasta")
+            c.repetir(); _ = await recibida(); comprobar(await hasta { h.buscar().count == n + 1 }, "la siguiente sí se guarda"); Miniaturas.yo.lista.last.map { Miniaturas.yo.acciones($0.0).copiar() }; comprobar(!pp.oculto, "y se copia como siempre")
+        }
+        await caso("Portapapeles: la marca de oculto, en uno aparte") {
+            let p = NSPasteboard(name: .init("es.instant.prueba.\(UUID().uuidString)")), s = PortapapelesSistema(p: p), i = trozo(CGRect(x: 0, y: 0, width: 9, height: 9))!; defer { p.releaseGlobally() }
+            s.poner(i, escala: 2, oculto: true); comprobar(p.types?.contains(PortapapelesSistema.marca) == true && p.data(forType: .png) != nil, "imagen con marca"); s.poner(i, escala: 2); comprobar(p.types?.contains(PortapapelesSistema.marca) == false && p.data(forType: .png) != nil, "sin marca")
+            s.poner("inventado", oculto: true); comprobar(p.types?.contains(PortapapelesSistema.marca) == true && p.string(forType: .string) == "inventado", "texto con marca")
+        }
+        await caso("Caducidad: avisa de cuántas antes de aplicarla") {
+            let vieja = try! h.anadir(trozo(CGRect(x: 0, y: 0, width: 40, height: 40))!, modo: .area, fecha: Date().addingTimeInterval(-10 * 86400)), n = h.buscar().count
+            comprobar(aj.caducidad == 0 && Ajustes.plazos == [0, 1, 7, 30, 90], "nunca, de fábrica"); aj.pedirCaducidad(7); comprobar(await hasta { aj.plazo == .init(dias: 7, capturas: 1) } && aj.caducidad == 0 && h.buscar().count == n, "pregunta antes", "\(String(describing: aj.plazo))")
+            aj.rechazarPlazo(); comprobar(aj.plazo == nil && aj.caducidad == 0 && h.buscar().count == n, "cancelar no toca nada"); aj.pedirCaducidad(30); comprobar(await hasta { aj.caducidad == 30 } && aj.plazo == nil && h.buscar().count == n, "si no se va ninguna, no molesta")
+            let k = Captura(foto, modo: .area, escala: 2, ficha: vieja); Fijadas.fijar(k); aj.pedirCaducidad(7); comprobar(await hasta { aj.caducidad == 7 } && h.buscar().count == n, "la fijada se respeta"); Fijadas.abiertas.last.map(Fijadas.cerrar); aj.pedirCaducidad(0); comprobar(aj.caducidad == 0, "volver a nunca")
+            aj.pedirCaducidad(7); _ = await hasta { aj.plazo != nil }; aj.aceptarPlazo(); comprobar(await hasta { h.buscar().count == n - 1 } && aj.caducidad == 7 && h.dias == 7, "al aceptar, a la Papelera"); aj.pedirCaducidad(0)
+        }
+        await caso("instant:// solo enseña: ni captura, ni graba, ni borra, ni enciende nada") {
+            let n = h.buscar().count, falsos = Entorno.permisos as! PermisosFalsos, pedidos = falsos.pedidos.count, antes = (aj.vMicrofono, aj.vCamara, aj.vTeclas), tipo = aj.tipo
+            for m in Modo.allCases {
+                App.cumplir(.modo(m, espera: nil)); _ = await hasta { !c.ventanas.isEmpty }; guard let v = c.ventanas.first?.vista else { comprobar(false, "\(m) abre"); continue }
+                raton(v, .leftMouseDown, P(700, 400)); raton(v, .leftMouseUp, P(700, 400)); tecla(v, 36, "\r"); comprobar(!c.ventanas.isEmpty && ultima == nil && c.grabando == nil, "\(m.titulo): no aprovecha un clic perdido")
+                App.cumplir(.modo(m == .grabar ? .area : .grabar, espera: nil)); comprobar(c.estado.modo == m, "otra dirección no cambia la que está abierta"); tecla(v, 53); comprobar(c.ventanas.isEmpty, "Esc la cierra siempre")
+            }
+            c.estado.objetivo = .pantalla; App.cumplir(.modo(.grabar, espera: nil)); _ = await hasta { !c.ventanas.isEmpty }; comprobar(c.estado.objetivo == .area, "grabar pide marcar una zona"); c.cerrar(); c.estado.objetivo = .area
+            comprobar(ultima == nil && c.grabando == nil && h.buscar().count == n && falsos.pedidos.count == pedidos && antes == (aj.vMicrofono, aj.vCamara, aj.vTeclas) && aj.tipo == tipo, "nada ha cambiado")
+        }
+        await caso("Permisos de archivos y ventanas") {
+            let d = FileManager.default; func modo(_ u: URL) -> Int { (try? d.attributesOfItem(atPath: u.path)[.posixPermissions] as? Int) ?? -1 }
+            comprobar(modo(Entorno.datos) == 0o700 && modo(h.carpeta) == 0o700 && h.buscar().allSatisfy { modo(h.url($0)) == 0o600 }, "solo su dueño")
+            comprobar(!ventanaDeCristal("x", CGSize(width: 10, height: 10), minimo: .zero).isRestorable, "macOS no guarda imágenes de las ventanas")
+        }
         await caso("Repetir la última zona, desde el menú y desde una dirección") {
+            aj.ultima = (aj.ultima!.0, CGRect(x: 100, y: 100, width: 200, height: 80))
             c.repetir(); comprobar(iguales(await recibida()?.imagen, trozo(CGRect(x: 100, y: 100, width: 200, height: 80))), "misma zona")
             App.cumplir(.repetir); _ = await hasta { !c.ventanas.isEmpty }; comprobar(c.ventanas.first?.vista.zona == CGRect(x: 100, y: 100, width: 200, height: 80) && ultima == nil, "una dirección solo la propone"); c.cerrar()
         }
@@ -163,7 +241,7 @@ enum Autoprueba {
             a.fijar(); comprobar(Fijadas.abiertas.count == 1 && Fijadas.abiertas[0].level == .floating, "fijada encima"); let f = Fijadas.abiertas[0], w0 = f.frame.width
             (f.contentView as? Fijadas.VistaFijada)?.escalar(1.5); comprobar(abs(f.frame.width - w0 * 1.5) < 1, "cambia de tamaño"); Fijadas.cerrar(f); comprobar(Fijadas.abiertas.isEmpty, "se cierra")
             comprobar(iguales(k.paraArrastrar().flatMap(Exportar.leer), k.imagen), "archivo para arrastrar")
-            let f0 = k.ficha!; a.borrar(); comprobar(!h.buscar().contains { $0.archivo == f0.archivo }, "borrada"); comprobar(Aviso.ultimo == "En la Papelera", "aviso")
+            let f0 = k.ficha!; a.borrar(); comprobar(!h.buscar().contains { $0.archivo == f0.archivo }, "borrada"); comprobar(Aviso.ultimo == "Captura en la Papelera" && Aviso.ultimaAccion != nil, "aviso con Deshacer", Aviso.ultimo)
         }
         await caso("Editor: dibujar con cada herramienta usando el ratón") {
             let e = VentanaEditor.abrir(Captura(await Muestrario.nota(), modo: .ventana, escala: 2)); e.ventana.contentView?.layoutSubtreeIfNeeded(); await Muestrario.esperar(0.2)

@@ -16,7 +16,7 @@ extension NSColor {
     }
 }
 
-/// Colores comunes: cristal translúcido, esquinas redondeadas y borde fino de luz, como en MiArchivos.
+/// Colores comunes: cristal translúcido, esquinas redondeadas y borde fino de luz.
 enum Tema {
     static let texto = NSColor.par(NSColor(hex: 0x15161C), NSColor(hex: 0xF5F5F8))
     static let secundario = NSColor.par(NSColor(hex: 0x50525E), NSColor(hex: 0xB4B5C0))

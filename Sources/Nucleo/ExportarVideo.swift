@@ -219,9 +219,9 @@ public final class Taller {
     private func soltar(_ u: URL) { paso.withLock { if let f = cerrojos.removeValue(forKey: u) { close(f) } } }
 
     public func nueva(escala: CGFloat, fecha: Date = Date()) throws -> URL {
-        try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+        try Privado.carpeta(carpeta)
         let u = carpeta.appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
-        try JSONEncoder().encode(Nota(fecha: fecha, escala: escala)).write(to: nota(u))
+        try JSONEncoder().encode(Nota(fecha: fecha, escala: escala)).write(to: nota(u)); Privado.archivo(nota(u))
         guard cerrar(u) else { throw FalloVideo.escribir("") }
         return u
     }
@@ -249,6 +249,8 @@ public final class Taller {
             return cerrar($0)
         }
     }
+    /// Descartadas que no llegaron a la Papelera, por si macOS falló entonces.
+    public func descartadas() -> [URL] { ((try? FileManager.default.contentsOfDirectory(at: carpeta, includingPropertiesForKeys: nil)) ?? []).filter { $0.lastPathComponent.hasSuffix(".descartada.mov") } }
     /// Una que no se pudo terminar ahora se deja para la próxima vez.
     public func dejar(_ u: URL) { soltar(u) }
     /// Tiene algo que se pueda ver.

@@ -216,7 +216,7 @@ func casosCierre() {
         let f = try uno(0); comprobar(f.esVideo && abs((f.duracion ?? 0) - 1) < 0.03 && f.ancho == W, "ficha", "\(f)"); comprobar(f.archivo.hasPrefix("Grabación "), "nombre", f.archivo)
         comprobar(Exportar.leer(h.miniatura(f)) != nil, "miniatura"); let otro = Historial(c, papelera: PapeleraDeCarpeta(b)); comprobar(otro.buscar().first?.duracion == f.duracion, "se recuerda")
         try FileManager.default.removeItem(at: c.appendingPathComponent(".indice")); let sin = Historial(c, papelera: PapeleraDeCarpeta(b)).buscar(); comprobar(sin.count == 1 && abs((sin[0].duracion ?? 0) - 1) < 0.03 && sin[0].modo == "grabar", "sin índice también", "\(sin)")
-        let q = try h.borrar(f)!; comprobar(h.buscar().isEmpty, "borrado"); try h.recuperar(f, desde: q); comprobar(h.buscar().count == 1 && Exportar.leer(h.miniatura(f)) != nil, "recuperado")
+        let q = try h.borrar(f).papelera!; comprobar(h.buscar().isEmpty, "borrado"); try h.recuperar(f, desde: q); comprobar(h.buscar().count == 1 && Exportar.leer(h.miniatura(f)) != nil, "recuperado")
         try h.anadir(lisa(500, 500), modo: .area); comprobar(h.ocupado(videos: true) == f.bytes && h.ocupado > 0 && h.ocupado < 20_000, "se cuentan aparte", "\(h.ocupado)"); h.limite = f.bytes / 12; _ = try uno(5); let r = h.buscar(); comprobar(r.filter(\.esVideo).count == 1, "el tope de vídeos quita el más antiguo", "\(r)")
     }
 }

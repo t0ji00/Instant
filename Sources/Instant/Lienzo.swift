@@ -106,7 +106,7 @@ final class ModeloEditor: ObservableObject {
         fijar()
         let d = pila.actual
         guard let i = Pintor.aplanar(d) else { return nil }
-        if d != exportado, Ajustes.yo.historial { Archivador.guardar(Captura(i, modo: captura.modo, escala: captura.escala)) }
+        if d != exportado, Ajustes.yo.historial, !captura.privada { Archivador.guardar(Captura(i, modo: captura.modo, escala: captura.escala)) }
         exportado = d
         if !d.tapados.isEmpty, let f = captura.ficha {
             nota = Nota(texto: "El original sin tapar sigue en tu historial.", boton: "Llevar a la Papelera") { [weak self] in
