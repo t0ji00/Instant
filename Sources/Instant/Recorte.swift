@@ -97,7 +97,7 @@ struct VistaRecorte: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                Color.clear.frame(width: 74, height: 30)
+                HuecoBotones()
                 Text("Grabación").letra(17, .bold).foregroundStyle(Color.tinta); Spacer(minLength: 8)
                 Pildora(titulo: "Copiar", simbolo: "doc.on.doc", accion: copiar)
                 Pildora(titulo: "Compartir", simbolo: "square.and.arrow.up", accion: compartir)
@@ -170,11 +170,11 @@ final class VentanaVideo: NSObject, NSWindowDelegate {
         if let v = abiertas.first(where: { $0.m.url == c.video }) { v.ventana.makeKeyAndOrderFront(nil); return v }
         guard let u = c.video, FileManager.default.fileExists(atPath: u.path), let m = ModeloRecorte(c) else { Aviso.mostrar("No se encuentra ese vídeo", "exclamationmark.circle.fill"); return nil }
         let v = VentanaVideo(m); abiertas.append(v); protegerVisibles()
-        if !Entorno.captura { App.frente(); v.ventana.makeKeyAndOrderFront(nil) }
+        if !Entorno.captura { App.traer(v.ventana) }
         return v
     }
     private init(_ m: ModeloRecorte) {
-        self.m = m; ventana = ventanaDeCristal("Grabación", CGSize(width: 960, height: 720), minimo: CGSize(width: 700, height: 460)); super.init()
+        self.m = m; ventana = ventanaDeCristal("Grabación", CGSize(width: 960, height: 720), minimo: CGSize(width: 700, height: 460)); ventana.setFrame(marcoGrande(Self.abiertas.count), display: false); super.init()
         let h = Alojada(rootView: VistaRecorte(m: m, guardar: { [weak self] in self?.guardar(nil) }, copiar: { [weak self] in self?.copiar(nil) }, compartir: { [weak self] in self?.compartir() })); h.sizingOptions = []
         ventana.contentView = h; ventana.delegate = self
     }
@@ -183,5 +183,6 @@ final class VentanaVideo: NSObject, NSWindowDelegate {
     @objc func copiar(_ s: Any?) { paso { Entorno.portapapeles.poner(archivo: $0); Aviso.mostrar("Vídeo copiado") } }
     private func compartir() { paso { [weak self] u in guard !Entorno.demo, let v = self?.ventana.contentView else { return }; NSSharingServicePicker(items: [u]).show(relativeTo: CGRect(x: v.bounds.maxX - 330, y: v.isFlipped ? 46 : v.bounds.maxY - 46, width: 1, height: 1), of: v, preferredEdge: .minY) } }
     private func paso(_ f: @escaping (URL) -> Void) { if m.formato == .mp4, !m.recortado { f(m.url) } else { m.exportar(a: Entorno.paso.appendingPathComponent("vídeos"), f) } }
+    func window(_ w: NSWindow, willUseFullScreenPresentationOptions o: NSApplication.PresentationOptions) -> NSApplication.PresentationOptions { completaSinBarra }
     func windowWillClose(_ n: Notification) { m.cerrar(); ventana.contentView = nil; Self.abiertas.removeAll { $0 === self }; protegerVisibles(); App.revisarDock() }
 }

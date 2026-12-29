@@ -78,7 +78,7 @@ enum Muestrario {
         case "ventana": g = await seleccion(.ventana, nil, cursor: CGPoint(x: 1000, y: 400))
         case "color": g = await seleccion(.color, nil, cursor: CGPoint(x: 617.5, y: 346))
         case "medir": g = await seleccion(.medir, nil, cursor: CGPoint(x: 560, y: 545))
-        case "editor", "editor-fondo", "editor-recortar", "editor-datos":
+        case "editor", "editor-fondo", "editor-recortar", "editor-datos", "editor-acercado":
             let e = VentanaEditor.abrir(Captura(await nota(), modo: .ventana, escala: 2)); await esperar(0.6)
             let m = e.m
             if n == "editor-recortar" { m.herramienta = .recortar; m.recorte = CGRect(x: 40, y: 330, width: 860, height: 440); m.lienzo?.pintarTodo() }
@@ -98,6 +98,9 @@ enum Muestrario {
                 }
                 if n == "editor-fondo" { m.elegida = nil; m.verFondo = true; m.cambiar { $0.fondo.degradado = Degradado.todos[1]; $0.fondo.proporcion = 4.0 / 3 } }
             }
+            // El tamaño de siempre, el de un portátil, para que no dependa de la pantalla de quien haga las imágenes.
+            Vigia.clave = true; e.ventana.setFrame(CGRect(x: -9000, y: -9000, width: 1412, height: 866), display: false); e.ventana.contentView?.layoutSubtreeIfNeeded(); await esperar(0.3)
+            if n == "editor-acercado" { m.elegida = nil; m.lienzo?.poner(zoom: 3); m.lienzo?.poner(zoom: 3, en: m.lienzo?.aVista(CGPoint(x: 1000, y: 560))) }
             g = await ventana(e.ventana)
         case "miniatura", "miniatura-privada":
             privada = n != "miniatura"

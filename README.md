@@ -9,7 +9,7 @@ Capturas de pantalla para macOS: hazlas, edítalas y encuéntralas después por 
 - **Captura** un área, una ventana, la pantalla o una página larga que se une al desplazarte. El área se captura al soltar el ratón.
 - **Lee** texto y códigos QR, copia el color de un punto y mide distancias.
 - **Graba** vídeo con sonido, micrófono, cámara, clics y atajos, y lo recorta. Exporta MP4 y GIF.
-- **Edita** con flechas, texto, pasos, resaltador y fondos. Encuentra y tapa correos, teléfonos y tarjetas.
+- **Edita** en una ventana grande, con zoom del 10 al 800 %, flechas, texto, pasos, resaltador y fondos. Encuentra y tapa correos, teléfonos y tarjetas.
 - **Programa** la captura en 3, 5, 8 o 10 segundos, o de 1 a 3600.
 - **No guarda** la siguiente captura si se lo pides: solo queda lo que copies o guardes tú.
 - **Guarda un historial** en el que puedes buscar por el texto de cada captura.
@@ -31,6 +31,17 @@ Todo lo que se ve en las imágenes es inventado.
 | Opción (⌥) al soltar | Dejar la zona para ajustarla en vez de capturar |
 | Intro | Confirmar la zona marcada |
 | Esc | Cancelar la selección o la cuenta atrás |
+
+En el editor:
+
+| Teclas o gesto | Qué hace |
+| --- | --- |
+| Pellizco, o ⌘ y la rueda | Acercar y alejar hacia el puntero |
+| ⌘+ y ⌘− | Acercar y alejar |
+| ⌘0 | Ajustar a la ventana |
+| ⌘1 | Tamaño real (100 %) |
+| Doble toque con dos dedos | Acercar ahí, y volver a ajustar |
+| Dos dedos, o Espacio y arrastrar | Moverse por la imagen |
 
 Los dos primeros funcionan en cualquier app y se cambian o quitan en Ajustes.
 
@@ -70,7 +81,7 @@ La primera vez, macOS pide permiso para grabar la pantalla. Micrófono, cámara 
 
 - `./build.sh` compila y deja la app en `.build/Instant.app` (firma ad hoc, sin instalar).
 - `./instalar.sh` firma esa app con «Mi certificado», la comprueba, la copia a `/Applications` y la abre. macOS pide la contraseña al firmar. Si ya había un Instant, le pide que se cierre como con ⌘Q (nunca lo fuerza), lo aparta en `anteriores/` y abre el nuevo. Historial, ajustes y permisos se conservan.
-- `./probar.sh` pasa las pruebas del núcleo. `Instant --demo CARPETA --autoprueba` prueba la interfaz, y `--autoprueba-video`, las grabaciones. `--clics` hace clic en todos los botones de todas las ventanas, sin enseñarlas. `--medir-video normal` mide el consumo.
+- `./probar.sh` pasa las pruebas del núcleo. `Instant --demo CARPETA --autoprueba` prueba la interfaz, y `--autoprueba-video`, las grabaciones. `--clics` hace clic en todos los botones de todas las ventanas, sin enseñarlas. `--editor PARTE` prueba los botones de la ventana, el zoom, el dibujo y la fluidez del editor (`ventana`, `zoom-portatil`, `zoom-externa`, `herramientas`, `fluidez`). `--medir-video normal` mide el consumo.
 - `./capturar.sh` rehace las imágenes de `capturas-demo/`.
 
 Con `--demo` todo es inventado: la pantalla sale de `Nucleo/Demo.swift`, y el portapapeles, la Papelera, las preferencias y el historial son aparte. No pide permisos.

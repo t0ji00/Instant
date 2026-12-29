@@ -28,7 +28,7 @@ struct VistaEditor: View {
 
     private var cabecera: some View {
         HStack(spacing: 8) {
-            Color.clear.frame(width: 74, height: 30)
+            HuecoBotones()
             HStack(spacing: 1) {
                 Icono(simbolo: "arrow.uturn.backward", ayuda: "Deshacer (⌘Z)", accion: m.deshacer).disabled(!m.pila.puedeDeshacer)
                 Icono(simbolo: "arrow.uturn.forward", ayuda: "Rehacer (⇧⌘Z)", accion: m.rehacer).disabled(!m.pila.puedeRehacer)
@@ -106,9 +106,12 @@ struct VistaEditor: View {
             let r = Pintor.componer(m.doc).total
             Text(verbatim: "\(Int(r.width)) × \(Int(r.height)) px").font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.suave)
             HStack(spacing: 1) {
-                Icono(simbolo: "minus", ayuda: "Alejar (⌘−)", tam: 11) { m.lienzo?.ampliar(0.8) }
-                Button { m.lienzo?.ampliar(nil) } label: { Text("\(Int((m.zoom * 100).rounded())) %").font(.system(size: 11.5, weight: .semibold).monospacedDigit()).foregroundStyle(Color.tinta).frame(width: 46) }.buttonStyle(Plano()).help("Ajustar a la ventana (⌘0)")
-                Icono(simbolo: "plus", ayuda: "Acercar (⌘+)", tam: 11) { m.lienzo?.ampliar(1.25) }
+                Icono(simbolo: "minus", ayuda: "Alejar (⌘−)", tam: 13) { m.lienzo?.ampliar(0.8) }
+                Button { m.lienzo?.abrirMenuZoom() } label: {
+                    HStack(spacing: 4) { Text("\(Int((m.zoom * 100).rounded())) %").font(.system(size: 12, weight: .semibold).monospacedDigit()); Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold)) }
+                        .foregroundStyle(Color.tinta).frame(width: 66, height: 28).contentShape(Rectangle())
+                }.buttonStyle(Plano()).help("Tamaño a la vista").accessibilityLabel("Zoom, \(Int((m.zoom * 100).rounded())) %")
+                Icono(simbolo: "plus", ayuda: "Acercar (⌘+)", tam: 13) { m.lienzo?.ampliar(1.25) }
             }.padding(2).background(Capsule().fill(Color.relleno))
         }.frame(height: 32).padding(.horizontal, 4)
     }
@@ -166,7 +169,7 @@ struct PanelFondo: View {
 /// Ventana normal con el estilo de cristal.
 func ventanaDeCristal(_ titulo: String, _ t: CGSize, minimo: CGSize) -> NSWindow {
     let w = VentanaCristal(contentRect: CGRect(origin: .zero, size: t), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
-    w.title = titulo; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false; w.isOpaque = false; w.backgroundColor = .clear; w.contentMinSize = minimo
+    w.title = titulo; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false; w.isOpaque = false; w.backgroundColor = .clear; w.contentMinSize = minimo; w.collectionBehavior.insert(.fullScreenPrimary)
     w.tabbingMode = .disallowed
     // Que macOS no guarde en disco una imagen de la ventana para reabrirla: podría verse una captura.
     w.isRestorable = false
@@ -176,6 +179,18 @@ func ventanaDeCristal(_ titulo: String, _ t: CGSize, minimo: CGSize) -> NSWindow
     return w
 }
 
+/// Casi toda la zona visible de la pantalla donde está el ratón, que es donde se acaba de pulsar. Si ya hay otras abiertas, un poco más abajo para que se vean.
+func marcoGrande(_ abiertas: Int) -> CGRect {
+    let p = NSEvent.mouseLocation, z = NSScreen.screens.first { NSMouseInRect(p, $0.frame, false) } ?? NSScreen.main
+    return marcoGrande(abiertas, en: z?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 860))
+}
+func marcoGrande(_ abiertas: Int, en z: CGRect) -> CGRect {
+    let r = z.insetBy(dx: 14, dy: 12), d = CGFloat(abiertas % 4) * 24
+    return CGRect(x: r.minX + d, y: r.minY, width: r.width - d, height: r.height - d)
+}
+/// A pantalla completa, la barra vacía del sistema se aparta y no tapa la cabecera.
+let completaSinBarra: NSApplication.PresentationOptions = [.fullScreen, .autoHideMenuBar, .autoHideDock, .autoHideToolbar]
+
 final class VentanaEditor: NSObject, NSWindowDelegate, NSMenuItemValidation {
     static var abiertas: [VentanaEditor] = []
     let m: ModeloEditor, ventana: NSWindow
@@ -184,14 +199,15 @@ final class VentanaEditor: NSObject, NSWindowDelegate, NSMenuItemValidation {
     @discardableResult
     static func abrir(_ c: Captura) -> VentanaEditor {
         let e = VentanaEditor(c); abiertas.append(e); protegerVisibles()
-        if !Entorno.captura { App.frente(); e.ventana.makeKeyAndOrderFront(nil) }
+        if !Entorno.captura { App.traer(e.ventana) }
         return e
     }
     init(_ c: Captura) {
         m = ModeloEditor(c)
-        let s = (NSScreen.main?.visibleFrame.size) ?? CGSize(width: 1440, height: 860)
-        ventana = ventanaDeCristal("Editor", CGSize(width: min(1180, s.width - 80), height: min(780, s.height - 60)), minimo: CGSize(width: 980, height: 620))
+        ventana = ventanaDeCristal("Editor", CGSize(width: 1180, height: 780), minimo: CGSize(width: 980, height: 620))
+        ventana.setFrame(marcoGrande(Self.abiertas.count), display: false)
         super.init()
+        (ventana as? VentanaCristal)?.atajos = { [weak self] in self?.m.lienzo?.atajo($0) ?? false }
         let h = Alojada(rootView: VistaEditor(m: m, acciones: AccionesEditor(copiar: { [weak self] in self?.copiar(nil) }, guardar: { [weak self] in self?.guardar(nil) }, compartir: { [weak self] in self?.compartir() }, insertar: { [weak self] in self?.insertar() })))
         h.sizingOptions = []
         ventana.contentView = h; ventana.delegate = self
@@ -203,6 +219,7 @@ final class VentanaEditor: NSObject, NSWindowDelegate, NSMenuItemValidation {
     @objc func acercar(_ s: Any?) { m.lienzo?.ampliar(1.25) }
     @objc func alejar(_ s: Any?) { m.lienzo?.ampliar(0.8) }
     @objc func ajustar(_ s: Any?) { m.lienzo?.ampliar(nil) }
+    @objc func real(_ s: Any?) { m.lienzo?.poner(zoom: 1) }
     @objc func copiar(_ s: Any?) { guard let i = m.exportar() else { return }; Entorno.portapapeles.poner(i, escala: m.captura.escala, oculto: m.captura.privada); Aviso.mostrar("Imagen copiada") }
     @objc func guardar(_ s: Any?) { guardarY {} }
     func guardarY(_ luego: @escaping () -> Void) {
@@ -227,6 +244,8 @@ final class VentanaEditor: NSObject, NSWindowDelegate, NSMenuItemValidation {
         }
     }
     func windowDidBecomeKey(_ n: Notification) { if ventana.firstResponder === ventana { ventana.makeFirstResponder(m.lienzo) } }
+    func windowDidResignKey(_ n: Notification) { m.lienzo?.soltarMano() }
+    func window(_ w: NSWindow, willUseFullScreenPresentationOptions o: NSApplication.PresentationOptions) -> NSApplication.PresentationOptions { completaSinBarra }
     func windowShouldClose(_ w: NSWindow) -> Bool {
         m.lienzo?.terminarTexto()
         if cerrarYa || !m.pendiente { return true }

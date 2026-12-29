@@ -57,7 +57,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             Task { @MainActor in await g.acabar(); s.reply(toApplicationShouldTerminate: true) }; return .terminateLater
         }
         // Quedan dibujos sin guardar: se pregunta en su ventana y no se cierra la app.
-        Self.frente(); e.ventana.makeKeyAndOrderFront(nil); e.ventana.performClose(nil); return .terminateCancel
+        Self.traer(e.ventana); e.ventana.performClose(nil); return .terminateCancel
     }
     func application(_ a: NSApplication, open us: [URL]) { if listo { us.forEach(abrir) } else { pendientes += us } }
     private func abrir(_ u: URL) { if let o = Orden(u) { MainActor.assumeIsolated { Self.cumplir(o) } } }
@@ -76,6 +76,18 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: Ventanas
 
     static func frente() { guard !Entorno.captura else { return }; NSApp.setActivationPolicy(.regular); NSApp.activate() }
+    /// Enseña una ventana y la deja activa. Al pasar de la barra de menús al Dock, macOS puede no hacer caso a la primera: la ventana quedaría inactiva, con los botones apagados, o detrás de otra app.
+    static func traer(_ w: NSWindow) {
+        guard !Entorno.captura else { return }
+        frente(); w.makeKeyAndOrderFront(nil); w.orderFrontRegardless(); insistir(w, 5)
+    }
+    private static func insistir(_ w: NSWindow, _ n: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak w] in
+            guard let w, w.isVisible, !NSApp.isActive else { return }
+            NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
+            if n > 1 { insistir(w, n - 1) }
+        }
+    }
     /// Sin ventanas abiertas, la app vuelve a vivir solo en la barra de menús.
     static func revisarDock() {
         DispatchQueue.main.async { if !Entorno.captura, VentanaEditor.abiertas.isEmpty, MainActor.assumeIsolated({ VentanaVideo.abiertas.isEmpty }), !inicioVisible, ajustes == nil { NSApp.setActivationPolicy(.accessory) } }
@@ -89,7 +101,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             w.contentView = h; w.delegate = NSApp.delegate as? App; inicio = (w, m)
         }
         inicioVisible = true; inicio!.1.refrescar(); if let s { inicio!.1.seccion = s }
-        if !Entorno.captura { frente(); inicio!.0.makeKeyAndOrderFront(nil) }
+        if !Entorno.captura { traer(inicio!.0) }
     }
     /// Esconde la ventana de inicio para capturar y devuelve el sitio a la app de antes. Dice si estaba a la vista.
     @discardableResult static func apartarInicio() -> Bool {
@@ -106,7 +118,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let h = Alojada(rootView: VistaAjustes()); h.sizingOptions = []
             w.contentView = h; w.delegate = NSApp.delegate as? App; ajustes = w
         }
-        if !Entorno.captura { frente(); ajustes!.makeKeyAndOrderFront(nil) }
+        if !Entorno.captura { traer(ajustes!) }
     }
     func windowWillClose(_ n: Notification) {
         guard let w = n.object as? NSWindow else { return }
@@ -183,7 +195,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         sub("Archivo", [("Guardar", #selector(VentanaEditor.guardar(_:)), "s", c), ("Copiar imagen", #selector(VentanaEditor.copiar(_:)), "c", cs), raya, ("Cerrar", #selector(NSWindow.performClose(_:)), "w", c)])
         sub("Edición", [("Deshacer", #selector(VentanaEditor.deshacer(_:)), "z", c), ("Rehacer", #selector(VentanaEditor.rehacer(_:)), "z", cs), raya,
                         ("Cortar", #selector(NSText.cut(_:)), "x", c), ("Copiar", #selector(NSText.copy(_:)), "c", c), ("Pegar", #selector(NSText.paste(_:)), "v", c), ("Seleccionar todo", #selector(NSText.selectAll(_:)), "a", c), ("Duplicar", #selector(VentanaEditor.duplicar(_:)), "d", c)])
-        sub("Visualización", [("Inicio", #selector(verInicio), "i", cs), ("Historial", #selector(verHistorial), "h", cs), raya, ("Acercar", #selector(VentanaEditor.acercar(_:)), "+", c), ("Alejar", #selector(VentanaEditor.alejar(_:)), "-", c), ("Ajustar a la ventana", #selector(VentanaEditor.ajustar(_:)), "0", c)])
+        sub("Visualización", [("Inicio", #selector(verInicio), "i", cs), ("Historial", #selector(verHistorial), "h", cs), raya, ("Acercar", #selector(VentanaEditor.acercar(_:)), "+", c), ("Alejar", #selector(VentanaEditor.alejar(_:)), "-", c), ("Ajustar a la ventana", #selector(VentanaEditor.ajustar(_:)), "0", c), ("Tamaño real", #selector(VentanaEditor.real(_:)), "1", c)])
         return b
     }
 }

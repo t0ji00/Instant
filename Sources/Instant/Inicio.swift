@@ -53,7 +53,7 @@ final class PruebaAtajo: ObservableObject {
 /// Cabecera fija de las ventanas: deja sitio a los botones de macOS, y nada pasa por debajo.
 struct Cabecera<C: View>: View {
     @ViewBuilder let contenido: C
-    var body: some View { HStack(spacing: 10) { Color.clear.frame(width: 74, height: 30); contenido }.frame(height: 32).padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4) }
+    var body: some View { HStack(spacing: 10) { HuecoBotones(); contenido }.frame(height: 32).padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4) }
 }
 /// Contenido que se desplaza debajo de la cabecera. Se difumina al llegar a ella.
 struct Desplazable<C: View>: View {
